@@ -36,18 +36,22 @@
 //   Addtional:
 //   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
+use gatesim::Circuit;
+
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MinInfMachineConfig {
-    pub state_len: u32,
-}
-
-pub struct MinInfMachine {
-    config: MinInfMachineConfig,
+pub struct MinInfMachine<T: Clone + Copy> {
+    circuit: Circuit<T>,
+    state: Vec<bool>,
     mem_address_pos: u64,
     temp_buffer_pos: u64,
     mem_address: u128,
     temp_buffer: Vec<u32>,
     memory: HashMap<u128, [u32; 8]>,
+}
+
+impl<T: Clone + Copy> MinInfMachine<T> {
+    pub fn new(circuit: Circuit<T>) -> Option<Self> {
+        None
+    }
 }
