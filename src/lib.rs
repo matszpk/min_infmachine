@@ -39,6 +39,7 @@
 use gatesim::Circuit;
 
 use std::collections::HashMap;
+use std::fmt::Debug;
 
 #[derive(thiserror::Error, Debug)]
 pub enum MinInfMachineError {
@@ -58,8 +59,30 @@ pub struct MinInfMachine<T: Clone + Copy> {
     memory: HashMap<u128, [u32; 8]>,
 }
 
-impl<T: Clone + Copy> MinInfMachine<T> {
-    // pub fn new(circuit: Circuit<T>) -> Result<Self, MinInfMachineError> {
-    //     Ok()
-    // }
+impl<T> MinInfMachine<T>
+where
+    T: Clone + Copy,
+    usize: TryFrom<T>,
+    <usize as TryFrom<T>>::Error: Debug,
+{
+    pub fn new(circuit: Circuit<T>) -> Result<Self, MinInfMachineError> {
+        let input_len = usize::try_from(circuit.input_len()).unwrap();
+        let output_len = circuit.outputs().len();
+        if input_len < 1 {
+            return Err(MinInfMachineError::InvalidCIrcuitInputLength);
+        }
+        if input_len + 3 != output_len {
+            return Err(MinInfMachineError::InvalidCIrcuitOutputLength);
+        }
+        let state_len = input_len - 1;
+        Ok(Self {
+            circuit,
+            state: vec![false; state_len],
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: 0,
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+        })
+    }
 }
