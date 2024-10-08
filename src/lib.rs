@@ -33,6 +33,8 @@
 //   Movement functions returns 1 if movement done, otherwise returns 0.
 //   Special function:
 //   15 - stop machine.
+//   Unused:
+//   13 and 14 - returns false
 //   Addtional:
 //   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
@@ -268,11 +270,12 @@ where
             6 | 7 => self.read_write_mem_address_bit((func & 1) != 0),
             9 => self.read_temp_buffer_bit(),
             10 | 11 => self.read_write_temp_buffer_bit((func & 1) != 0),
-            13 | 14 | 15 => {
+            15 => {
                 // STOP
                 self.stop = true;
                 false
             }
+            13 | 14 => false,
             _ => {
                 panic!("Unexpected!");
             }
