@@ -56,11 +56,13 @@ pub enum MinInfMachineError {
 pub struct MinInfMachine<T: Clone + Copy> {
     circuit: Circuit<T>,
     state: Vec<bool>,
+    func_return: bool,
     mem_address_pos: u64,
     temp_buffer_pos: u64,
     mem_address: Vec<u32>,
     temp_buffer: Vec<u32>,
     memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
+    stop: bool,
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -120,11 +122,13 @@ where
         Ok(Self {
             circuit,
             state: vec![false; state_len],
+            func_return: false,
             mem_address_pos: 0,
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
             memory: HashMap::new(),
+            stop: false,
         })
     }
 
@@ -209,6 +213,69 @@ where
             false
         }
     }
+}
 
-    pub fn execute_cycle(&mut self) {}
+impl<T> MinInfMachine<T>
+where
+    T: Clone + Copy + PartialEq + Eq + PartialOrd + Ord,
+    usize: TryFrom<T>,
+    <usize as TryFrom<T>>::Error: Debug,
+{
+    pub fn execute_cycle(&mut self) {
+        if self.stop {
+            return;
+        }
+        let input = {
+            let mut input = self.state.clone();
+            input.push(self.func_return);
+            input
+        };
+        let output = self.circuit.eval(input);
+        let state_len = self.state.len();
+        self.state.copy_from_slice(&output[0..state_len]);
+        let func = u8::from(output[state_len])
+            | (u8::from(output[state_len + 1]) << 1)
+            | (u8::from(output[state_len + 2]) << 2)
+            | (u8::from(output[state_len + 3]) << 3);
+        self.func_return = match func {
+            0 => {
+                self.mem_address_pos.checked_add(1).unwrap();
+                true
+            }
+            4 => {
+                if self.mem_address_pos > 0 {
+                    self.mem_address_pos -= 1;
+                    true
+                } else {
+                    false
+                }
+            }
+            8 => {
+                self.temp_buffer_pos.checked_add(1).unwrap();
+                true
+            }
+            12 => {
+                if self.temp_buffer_pos > 0 {
+                    self.temp_buffer_pos -= 1;
+                    true
+                } else {
+                    false
+                }
+            }
+            1 => self.read_mem_bit(),
+            2 | 3 => self.read_write_mem_bit((func & 1) != 0),
+            5 => self.read_mem_address_bit(),
+            6 | 7 => self.read_write_mem_address_bit((func & 1) != 0),
+            9 => self.read_temp_buffer_bit(),
+            10 | 11 => self.read_write_temp_buffer_bit((func & 1) != 0),
+            13 | 14 | 15 => {
+                // STOP
+                self.stop = true;
+                false
+            }
+            _ => {
+                panic!("Unexpected!");
+            }
+        };
+    }
 }
