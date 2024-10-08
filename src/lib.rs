@@ -40,6 +40,14 @@ use gatesim::Circuit;
 
 use std::collections::HashMap;
 
+#[derive(thiserror::Error, Debug)]
+pub enum MinInfMachineError {
+    #[error("Invalid circuit input length")]
+    InvalidCIrcuitInputLength,
+    #[error("Invalid circuit output length")]
+    InvalidCIrcuitOutputLength,
+}
+
 pub struct MinInfMachine<T: Clone + Copy> {
     circuit: Circuit<T>,
     state: Vec<bool>,
@@ -51,7 +59,7 @@ pub struct MinInfMachine<T: Clone + Copy> {
 }
 
 impl<T: Clone + Copy> MinInfMachine<T> {
-    pub fn new(circuit: Circuit<T>) -> Option<Self> {
-        None
-    }
+    // pub fn new(circuit: Circuit<T>) -> Result<Self, MinInfMachineError> {
+    //     Ok()
+    // }
 }
