@@ -279,3 +279,83 @@ where
         };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_read_bitvec() {
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac66], 6), true);
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac66], 7), false);
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac76], 40), false);
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac76], 42), true);
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac76], 80), false);
+        assert_eq!(read_bitvec_bit(&vec![0x11223344, 0xbcdac76], 83), false);
+    }
+
+    fn read_write_bitvec_bit_helper(mut data: Vec<u32>, pos: u64, value: bool) -> (Vec<u32>, bool) {
+        let out = read_write_bitvec_bit(&mut data, pos, value);
+        (data, out)
+    }
+
+    #[test]
+    fn test_read_write_bitvec() {
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 6, true),
+            (vec![0x11223344, 0xbcdac66], true)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 6, false),
+            (vec![0x11223304, 0xbcdac66], true)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 40, false),
+            (vec![0x11223344, 0xbcdac66], false)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 40, true),
+            (vec![0x11223344, 0xbcdad66], false)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 83, true),
+            (vec![0x11223344, 0xbcdac66, 0x80000], false)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 83, false),
+            (vec![0x11223344, 0xbcdac66], false)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 97, true),
+            (vec![0x11223344, 0xbcdac66, 0, 2], false)
+        );
+        assert_eq!(
+            read_write_bitvec_bit_helper(vec![0x11223344, 0xbcdac66], 386, true),
+            (
+                vec![0x11223344, 0xbcdac66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+                false
+            )
+        );
+    }
+
+    fn shrink_bitvec_helper(mut data: Vec<u32>) -> Vec<u32> {
+        shrink_bitvec(&mut data);
+        data
+    }
+
+    #[test]
+    fn test_shrink_bitvec() {
+        assert_eq!(shrink_bitvec_helper(vec![]), vec![]);
+        assert_eq!(shrink_bitvec_helper(vec![0]), vec![]);
+        assert_eq!(shrink_bitvec_helper(vec![0, 0, 0]), vec![]);
+        assert_eq!(shrink_bitvec_helper(vec![1, 2, 0, 0, 0]), vec![1, 2]);
+        assert_eq!(
+            shrink_bitvec_helper(vec![1, 2, 0, 7, 0, 0, 0]),
+            vec![1, 2, 0, 7]
+        );
+        assert_eq!(
+            shrink_bitvec_helper(vec![1, 2, 0, 7, 0, 0, 9, 0, 0, 0]),
+            vec![1, 2, 0, 7, 0, 0, 9]
+        );
+    }
+}
