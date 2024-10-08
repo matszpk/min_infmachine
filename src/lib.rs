@@ -40,18 +40,11 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MinInfMachineConfig {
-    pub state_len: u32
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MinInfEnvConfig {
-    pub max_temp_buffer_len: u32,  // in bits
-    pub max_mem_size: Option<u64>, // in bytes
+    pub state_len: u32,
 }
 
 pub struct MinInfMachine {
     config: MinInfMachineConfig,
-    env_config: MinInfEnvConfig,
     mem_address_pos: u64,
     temp_buffer_pos: u64,
     mem_address: u128,
