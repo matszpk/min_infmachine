@@ -239,7 +239,7 @@ where
             | (u8::from(output[state_len + 3]) << 3);
         self.func_return = match func {
             0 => {
-                self.mem_address_pos.checked_add(1).unwrap();
+                self.mem_address_pos = self.mem_address_pos.checked_add(1).unwrap();
                 true
             }
             4 => {
@@ -251,7 +251,7 @@ where
                 }
             }
             8 => {
-                self.temp_buffer_pos.checked_add(1).unwrap();
+                self.temp_buffer_pos = self.temp_buffer_pos.checked_add(1).unwrap();
                 true
             }
             12 => {
