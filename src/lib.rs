@@ -738,4 +738,86 @@ mod tests {
         machine.execute_cycle();
         assert_eq!(machine.stop, true);
     }
+
+    #[test]
+    fn test_min_infmachine_mem_ops_2() {
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new(circuit).unwrap();
+        assert_eq!(
+            machine.read_memory(vec![234 << 5, 54, 66], vec![238 << 5, 54, 66]),
+            vec![0; 4]
+        );
+        assert_eq!(
+            machine.read_memory(
+                vec![0xffffff00, u32::MAX, u32::MAX, 47],
+                vec![10 << 5, 0, 0, 48]
+            ),
+            vec![0; 18]
+        );
+        machine.write_memory(
+            vec![0xffffff00, u32::MAX, u32::MAX, 47],
+            &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
+        );
+        assert_eq!(
+            machine.read_memory(
+                vec![0xffffff00, u32::MAX, u32::MAX, 47],
+                vec![10 << 5, 0, 0, 48]
+            ),
+            (0..18).map(|x| 7 * x).collect::<Vec<_>>()
+        );
+        use std::iter::repeat;
+        assert_eq!(
+            machine.read_memory(
+                vec![0xfffffe00, u32::MAX, u32::MAX, 47],
+                vec![20 << 5, 0, 0, 48]
+            ),
+            (repeat(0).take(8).chain((0..18).map(|x| 7 * x)))
+                .chain(repeat(0).take(10))
+                .collect::<Vec<_>>()
+        );
+        machine.write_memory(
+            vec![0, 0, 0, 48],
+            &((8..18).map(|x| 9 * x).collect::<Vec<_>>()),
+        );
+        assert_eq!(
+            machine.read_memory(
+                vec![0xffffff00, u32::MAX, u32::MAX, 47],
+                vec![10 << 5, 0, 0, 48]
+            ),
+            (0..18)
+                .map(|x| if x >= 8 { 9 * x } else { 7 * x })
+                .collect::<Vec<_>>()
+        );
+        let mut mem_map = machine
+            .memory
+            .clone()
+            .into_iter()
+            .map(|(k, m)| {
+                let mut map = m.into_iter().collect::<Vec<_>>();
+                map.sort();
+                (k.clone(), map)
+            })
+            .collect::<Vec<_>>();
+        mem_map.sort();
+        assert_eq!(
+            mem_map,
+            vec![
+                (
+                    vec![0, 48],
+                    vec![(
+                        [0, 0],
+                        [72, 81, 90, 99, 108, 117, 126, 135, 144, 153, 0, 0, 0, 0, 0, 0]
+                    )]
+                ),
+                (
+                    vec![u32::MAX, 47],
+                    vec![(
+                        [u32::MAX - MEM_CHUNK_LEN + 1, u32::MAX],
+                        [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 14, 21, 28, 35, 42, 49]
+                    )]
+                ),
+            ]
+        );
+    }
 }
