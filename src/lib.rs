@@ -398,6 +398,10 @@ mod tests {
         assert_eq!(machine.read_mem_bit(), false);
         assert_eq!(machine.read_write_mem_bit(true), false);
         assert_eq!(machine.read_mem_bit(), true);
+        machine.mem_address = vec![91 * MEM_CHUNK_LEN + 50, 161007, 881, 0];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
         // new address
         machine.mem_address = vec![565 * MEM_CHUNK_LEN + 458, 61567, 881, 0, 997];
         assert_eq!(machine.read_mem_bit(), false);
@@ -443,7 +447,7 @@ mod tests {
                         ),
                         (
                             [91 * MEM_CHUNK_LEN, 161007],
-                            [0, 0, 0, 0, 0, 0, 0, 1 << 8, 0, 0, 0, 0, 0, 0, 0, 0]
+                            [0, 1 << 18, 0, 0, 0, 0, 0, 1 << 8, 0, 0, 0, 0, 0, 0, 0, 0]
                         ),
                     ]
                 ),
