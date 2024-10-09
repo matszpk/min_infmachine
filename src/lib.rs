@@ -377,5 +377,84 @@ mod tests {
         machine.mem_address = vec![155];
         assert_eq!(machine.read_mem_bit(), false);
         assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![MEM_CHUNK_LEN + 275];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![10 * MEM_CHUNK_LEN + 311];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![88 * MEM_CHUNK_LEN + 311, 61567, 881];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![91 * MEM_CHUNK_LEN + 232, 161007, 881, 0];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![565 * MEM_CHUNK_LEN + 458, 61567, 881, 0, 997];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        let mut mem_map = machine
+            .memory
+            .clone()
+            .into_iter()
+            .map(|(k, m)| {
+                let mut map = m.into_iter().collect::<Vec<_>>();
+                map.sort();
+                (k.clone(), map)
+            })
+            .collect::<Vec<_>>();
+        mem_map.sort();
+        assert_eq!(
+            mem_map,
+            vec![
+                (
+                    Vec::<u32>::new(),
+                    vec![
+                        (
+                            [0, 0],
+                            [1u32, 0, 0, 0, 1 << 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                        ),
+                        (
+                            [512, 0],
+                            [0, 0, 0, 0, 0, 0, 0, 0, 1 << 19, 0, 0, 0, 0, 0, 0, 0]
+                        ),
+                        (
+                            [5120, 0],
+                            [0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 23, 0, 0, 0, 0, 0, 0]
+                        ),
+                    ]
+                ),
+                (
+                    vec![881],
+                    vec![
+                        (
+                            [88 * MEM_CHUNK_LEN, 61567],
+                            [0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 23, 0, 0, 0, 0, 0, 0]
+                        ),
+                        (
+                            [91 * MEM_CHUNK_LEN, 161007],
+                            [0, 0, 0, 0, 0, 0, 0, 1 << 8, 0, 0, 0, 0, 0, 0, 0, 0]
+                        ),
+                    ]
+                ),
+                (
+                    vec![881, 0, 997],
+                    vec![(
+                        [565 * MEM_CHUNK_LEN, 61567],
+                        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1024, 0]
+                    )]
+                )
+            ]
+        );
     }
 }
