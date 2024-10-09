@@ -58,14 +58,14 @@ pub enum MinInfMachineError {
 pub struct MinInfMachine<T: Clone + Copy> {
     circuit: Circuit<T>,
     state: Vec<bool>,
-    func_return: bool,
-    mem_address_pos: u64,
-    temp_buffer_pos: u64,
-    mem_address: Vec<u32>,
-    temp_buffer: Vec<u32>,
+    pub func_return: bool,
+    pub mem_address_pos: u64,
+    pub temp_buffer_pos: u64,
+    pub mem_address: Vec<u32>,
+    pub temp_buffer: Vec<u32>,
     memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
-    stop: bool,
-    cycle_no: u128,
+    pub stop: bool,
+    pub cycle_no: u128,
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -103,6 +103,23 @@ fn shrink_bitvec(data: &mut Vec<u32>) {
         data.truncate(last_pos + 1);
     } else {
         data.clear();
+    }
+}
+
+fn get_mem_address_keys(mem_address: &[u32]) -> (&[u32], [u32; 2], u32) {
+    if mem_address.len() >= 2 {
+        (
+            &mem_address[2..],
+            [mem_address[0] & !MEM_CHUNK_MASK, mem_address[1]],
+            mem_address[0] & MEM_CHUNK_MASK,
+        )
+    } else {
+        let p = mem_address.get(0).copied().unwrap_or_default();
+        (
+            &mem_address[0..0],
+            [p & !MEM_CHUNK_MASK, 0],
+            p & MEM_CHUNK_MASK,
+        )
     }
 }
 
@@ -156,21 +173,9 @@ where
         read_write_bitvec_bit(&mut self.temp_buffer, self.temp_buffer_pos, value)
     }
 
+    #[inline]
     fn get_mem_address_keys(&self) -> (&[u32], [u32; 2], u32) {
-        if self.mem_address.len() >= 2 {
-            (
-                &self.mem_address[2..],
-                [self.mem_address[0] & !MEM_CHUNK_MASK, self.mem_address[1]],
-                self.mem_address[0] & MEM_CHUNK_MASK,
-            )
-        } else {
-            let p = self.mem_address.get(0).copied().unwrap_or_default();
-            (
-                &self.mem_address[0..0],
-                [p & !MEM_CHUNK_MASK, 0],
-                p & MEM_CHUNK_MASK,
-            )
-        }
+        get_mem_address_keys(&self.mem_address)
     }
 
     pub fn read_mem_bit(&mut self) -> bool {
@@ -220,6 +225,88 @@ where
 
     pub fn stopped(&self) -> bool {
         self.stop
+    }
+
+    pub fn state(&self) -> &[bool] {
+        &self.state
+    }
+    pub fn set_state(&mut self, new_state: &[bool]) {
+        assert_eq!(new_state.len(), self.state.len());
+        self.state.copy_from_slice(new_state);
+    }
+
+    pub fn read_memory(&self, mut start: Vec<u32>, mut end: Vec<u32>) -> Vec<u32> {
+        assert_eq!(start[0] & 31, 0);
+        assert_eq!(end[0] & 31, 0);
+        shrink_bitvec(&mut start);
+        shrink_bitvec(&mut end);
+        let mut out = vec![];
+        while start != end {
+            // read
+            let (chunk_addr, small_addr, bitpos) = get_mem_address_keys(&start);
+            if let Some(bigchunk) = self.memory.get(chunk_addr) {
+                if let Some(chunk) = bigchunk.get(&small_addr) {
+                    out.push(chunk[(bitpos >> 5) as usize])
+                } else {
+                    out.push(0)
+                }
+            } else {
+                out.push(0)
+            }
+            // increase start
+            let (new_start, o) = start[0].overflowing_add(32);
+            start[0] = new_start;
+            if o {
+                for v in start[1..].iter_mut() {
+                    let (new_v, o) = v.overflowing_add(1);
+                    *v = new_v;
+                    if !o {
+                        break;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn write_memory(&mut self, mut start: Vec<u32>, input: &[u32]) {
+        assert_eq!(start[0] & 31, 0);
+        shrink_bitvec(&mut start);
+        for v in input {
+            // read
+            let (chunk_addr, small_addr, bitpos) = get_mem_address_keys(&start);
+            let chunk_addr = chunk_addr.to_vec();
+            if let Some(bigchunk) = self.memory.get_mut(&chunk_addr) {
+                if let Some(chunk) = bigchunk.get_mut(&small_addr) {
+                    let wp = (bitpos >> 5) as usize;
+                    chunk[wp] = *v;
+                } else {
+                    let mut chunk = MemChunk::default();
+                    let wp = (bitpos >> 5) as usize;
+                    chunk[wp] = *v;
+                    bigchunk.insert(small_addr, chunk);
+                }
+            } else {
+                let mut bigchunk = HashMap::new();
+                let mut chunk = MemChunk::default();
+                let wp = (bitpos >> 5) as usize;
+                chunk[wp] = *v;
+                bigchunk.insert(small_addr, chunk);
+                self.memory.insert(chunk_addr, bigchunk);
+            }
+            // increase start
+            let (new_start, o) = start[0].overflowing_add(32);
+            start[0] = new_start;
+            if o {
+                for v in start[1..].iter_mut() {
+                    let (new_v, o) = v.overflowing_add(1);
+                    *v = new_v;
+                    if !o {
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
