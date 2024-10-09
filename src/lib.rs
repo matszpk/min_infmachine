@@ -59,6 +59,7 @@
 // LENLENLEN - length of length of length in 4-bit packs
 // LENLEN - length of length in 4-bit packs
 // LEN - length of data in 4-bit packs
+// If LEN...LEN or DATA is first then length of that field is 1 4-bit pack.
 // Example: 0x123456789abcdef012:
 // [1,0010,1,0010,0001,0,0010,0001,1111,1110,1101,1100,1011,1010,1001,1000,
 //  0111,0110,0101,0100,0011,0010,0001]
