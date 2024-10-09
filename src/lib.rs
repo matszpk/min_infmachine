@@ -65,6 +65,7 @@ pub struct MinInfMachine<T: Clone + Copy> {
     temp_buffer: Vec<u32>,
     memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
     stop: bool,
+    cycle_no: u128,
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -131,6 +132,7 @@ where
             temp_buffer: vec![],
             memory: HashMap::new(),
             stop: false,
+            cycle_no: 0,
         })
     }
 
@@ -279,6 +281,23 @@ where
                 panic!("Unexpected!");
             }
         };
+    }
+
+    pub fn execute_cycles(&mut self, cycles: u64) -> u128 {
+        for _ in 0..cycles {
+            if self.stop {
+                break;
+            }
+            self.execute_cycle();
+        }
+        return self.cycle_no;
+    }
+
+    pub fn execute(&mut self) -> u128 {
+        while !self.stop {
+            self.execute_cycle();
+        }
+        return self.cycle_no;
     }
 }
 
@@ -476,6 +495,7 @@ mod tests {
             temp_buffer: vec![],
             memory: HashMap::new(),
             stop: false,
+            cycle_no: 0,
         };
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
