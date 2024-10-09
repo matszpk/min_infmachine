@@ -37,7 +37,7 @@
 //   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
 // Binary file of machine. Format:
-// CIRCUIT,MEM_ADDRESS_POS,TEMP_BUFFER_POS,MEM_ADDRESS,TEMP_BUFFER,MEMORY
+// CIRCUIT,STATE,FUNC_RETURN,MEM_ADDRESS_POS,TEMP_BUFFER_POS,MEM_ADDRESS,TEMP_BUFFER,MEMORY
 // CIRCUIT foramt:
 //   CLENBITS - arbitrary-length number - maximal number of bits in wire index and length.
 //   INPUT_LEN - input length
@@ -46,15 +46,22 @@
 //     [FUNC,ARG0,ARG1] - FUNC - 2-bit function field, ARGx - argument (wire index)
 //   OUTPUTS - sequence of outputs [input_len + 3]:
 //     [OUT,N] - OUT - wire index, N - bit - specify negation.
+// STATE - bits of state
+// FUNC_RETURN - 1 bit - last function return before execution.
 // MEM_ADDRESS_POS - arbitrary number
 // TEMP_BUFFER_POS - arbitrary number
 // MEM_ADDRESS - arbitrary number (data)
 // TEMP_BUFFER - arbitrary number (data)
 // MEMORY - raw data
 // Arbitrary precision integer number format:
-// [BITS0,MARK0,BITS1,MARK1,.....,BITSzero]
-// BITSx - 8-bit data of number, MARKx - if 1 then next zero BITS ends number.
-// BITSzero - zero bits
+// [1,...LEN,....,1,LENLENLEN,1,LENLEN,1,LEN,0,DATA]
+// 1 or 0 - 1 bit - if zero then start data of number.
+// LENLENLEN - length of length of length in 4-bit packs
+// LENLEN - length of length in 4-bit packs
+// LEN - length of data in 4-bit packs
+// Example: 0x123456789abcdef012:
+// [1,0010,1,0010,0001,0,0010,0001,1111,1110,1101,1100,1011,1010,1001,1000,
+//  0111,0110,0101,0100,0011,0010,0001]
 
 pub use gatesim;
 use gatesim::Circuit;
