@@ -388,6 +388,7 @@ where
                 panic!("Unexpected!");
             }
         };
+        self.cycle_no += 1;
     }
 
     pub fn execute_cycles(&mut self, cycles: u64) -> u128 {
