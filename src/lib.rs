@@ -228,6 +228,9 @@ where
         self.mem_address.clear();
         self.temp_buffer_pos = 0;
         self.temp_buffer.clear();
+        self.func_return = false;
+        self.stop = false;
+        self.cycle_no = 0;
         self.state.fill(false);
     }
 
