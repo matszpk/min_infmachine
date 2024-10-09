@@ -54,6 +54,7 @@ pub enum MinInfMachineError {
     InvalidCIrcuitOutputLength,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MinInfMachine<T: Clone + Copy> {
     circuit: Circuit<T>,
     state: Vec<bool>,
@@ -460,5 +461,170 @@ mod tests {
                 )
             ]
         );
+    }
+
+    #[test]
+    fn test_min_infmachine_execute_cycle() {
+        let mut machine = MinInfMachine {
+            circuit: Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, false)])
+                .unwrap(),
+            state: vec![],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+        };
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 1);
+        // next test - function 4
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, false)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 0);
+        // next test - function 4
+        machine.func_return = false; // reset func return
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 0);
+        // next test - function 8
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, true)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 1);
+        // next test - function 12
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, true)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 0);
+        // next test - function 12
+        machine.func_return = false; // reset func return
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 0);
+
+        // mem_address operations
+        // read mem_address
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, false)]).unwrap();
+        machine.mem_address_pos = 5;
+        machine.mem_address = vec![32];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        machine.func_return = false; // reset func return
+        machine.mem_address_pos = 4;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write 0 mem_address
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, false)]).unwrap();
+        machine.mem_address_pos = 5;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address, vec![0]);
+        // read write 1 mem_address
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, false)]).unwrap();
+        machine.mem_address_pos = 6;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address, vec![64]);
+
+        // temp buffer operations
+        // read temp_buffer
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, true)]).unwrap();
+        machine.temp_buffer_pos = 5;
+        machine.temp_buffer = vec![32];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        machine.func_return = false; // reset func return
+        machine.temp_buffer_pos = 4;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write 0 temp_buffer
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        machine.temp_buffer_pos = 5;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.temp_buffer, vec![0]);
+        // read write 1 temp_buffer
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, true)]).unwrap();
+        machine.temp_buffer_pos = 6;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.temp_buffer, vec![64]);
+
+        // mem operations
+        // read memory
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, false)]).unwrap();
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.read_write_mem_bit(true);
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        // read memory
+        machine.func_return = false; // reset func return
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 177];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write memory
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, false)]).unwrap();
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.read_mem_bit(), false);
+        // read write memory
+        machine.func_return = false; // reset func return
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, false)]).unwrap();
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, true)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, true)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.circuit =
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, true)]).unwrap();
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
     }
 }
