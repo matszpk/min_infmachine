@@ -36,6 +36,7 @@
 //   Addtional:
 //   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
+pub use gatesim;
 use gatesim::Circuit;
 
 use std::collections::HashMap;
