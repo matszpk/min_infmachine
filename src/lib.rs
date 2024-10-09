@@ -41,8 +41,9 @@ use gatesim::Circuit;
 use std::collections::HashMap;
 use std::fmt::Debug;
 
-pub type MemChunk = [u32; 32];
-pub const MEM_CHUNK_LEN: u32 = 64 * 32;
+pub const MEM_CHUNK_WORD_LEN: u32 = 16;
+pub const MEM_CHUNK_LEN: u32 = MEM_CHUNK_WORD_LEN * 32;
+pub type MemChunk = [u32; MEM_CHUNK_WORD_LEN as usize];
 pub const MEM_CHUNK_MASK: u32 = MEM_CHUNK_LEN - 1;
 
 #[derive(thiserror::Error, Debug)]
@@ -357,5 +358,24 @@ mod tests {
             shrink_bitvec_helper(vec![1, 2, 0, 7, 0, 0, 9, 0, 0, 0]),
             vec![1, 2, 0, 7, 0, 0, 9]
         );
+    }
+
+    #[test]
+    fn test_min_infmachine_mem_ops() {
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new(circuit).unwrap();
+        machine.mem_address = vec![0, 0];
+        assert_eq!(machine.read_write_mem_bit(false), false);
+        assert_eq!(machine.mem_address, vec![]); // test shrinking
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        assert_eq!(machine.read_write_mem_bit(false), true);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        // new address
+        machine.mem_address = vec![155];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
     }
 }
