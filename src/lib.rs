@@ -333,6 +333,10 @@ where
     <usize as TryFrom<T>>::Error: Debug,
 {
     pub fn execute_cycle(&mut self) {
+        assert_eq!(
+            usize::try_from(self.circuit.input_len()).unwrap(),
+            self.state.len() + 1
+        );
         if self.stop {
             return;
         }
