@@ -56,12 +56,12 @@
 // Arbitrary precision integer number format:
 // [1,...LEN,....,1,LENLENLEN,1,LENLEN,1,LEN,0,DATA]
 // 1 or 0 - 1 bit - if zero then start data of number.
-// LENLENLEN - length of length of length in 4-bit packs
-// LENLEN - length of length in 4-bit packs
-// LEN - length of data in 4-bit packs
+// LENLENLEN - length of length of length in 4-bit packs minus 1
+// LENLEN - length of length in 4-bit packs minus 1
+// LEN - length of data in 4-bit packs minus 1
 // If LEN...LEN or DATA is first then length of that field is 1 4-bit pack.
-// Example: 0x123456789abcdef012:
-// [1,0010,1,0010,0001,0,0010,0001,1111,1110,1101,1100,1011,1010,1001,1000,
+// Example: 0x123456789abcdef0123:
+// [1,0001,1,0010,0001,0,0011,0010,0001,0000,1111,1110,1101,1100,1011,1010,1001,1000,
 //  0111,0110,0101,0100,0011,0010,0001]
 
 pub use gatesim;
