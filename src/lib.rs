@@ -223,6 +223,19 @@ where
         }
     }
 
+    pub fn init_state(&mut self) {
+        self.mem_address_pos = 0;
+        self.mem_address.clear();
+        self.temp_buffer_pos = 0;
+        self.temp_buffer.clear();
+        self.state.fill(false);
+    }
+
+    pub fn init(&mut self) {
+        self.init_state();
+        self.memory.clear();
+    }
+
     pub fn stopped(&self) -> bool {
         self.stop
     }
