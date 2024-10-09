@@ -63,6 +63,9 @@
 // Example: 0x123456789abcdef01234:
 // [1,0000,1,0010,0001,0,0100,0011,0010,0001,0000,1111,1110,1101,1100,1011,1010,1001,1000,
 //  0111,0110,0101,0100,0011,0010,0001]
+//
+// Loading arbitrary to temp buffer: use movable counter algorithm to speedup loading
+// increasing counter (it can be neighbours and no many movements needed).
 
 pub use gatesim;
 use gatesim::Circuit;
