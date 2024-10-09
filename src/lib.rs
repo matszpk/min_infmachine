@@ -757,6 +757,37 @@ mod tests {
     }
 
     #[test]
+    fn test_min_infmachine_execute_cycle_2() {
+        let mut machine = MinInfMachine {
+            circuit: Circuit::<u32>::new(
+                4,
+                [],
+                [
+                    (0, true),
+                    (1, true),
+                    (2, false),
+                    (3, true),
+                    (0, true),
+                    (1, true),
+                    (2, true),
+                ],
+            )
+            .unwrap(),
+            state: vec![false, true, true],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+            cycle_no: 0,
+        };
+        machine.execute_cycle();
+        assert_eq!(machine.state, vec![true, false, true]);
+    }
+
+    #[test]
     fn test_min_infmachine_mem_ops_2() {
         let circuit =
             Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
