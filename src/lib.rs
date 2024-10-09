@@ -217,6 +217,10 @@ where
             false
         }
     }
+
+    pub fn stopped(&self) -> bool {
+        self.stop
+    }
 }
 
 impl<T> MinInfMachine<T>
