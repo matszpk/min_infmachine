@@ -36,6 +36,26 @@
 //   Addtional:
 //   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
+// Binary file of machine. Format:
+// CIRCUIT,MEM_ADDRESS_POS,TEMP_BUFFER_POS,MEM_ADDRESS,TEMP_BUFFER,MEMORY
+// CIRCUIT foramt:
+//   CLENBITS - arbitrary-length number - maximal number of bits in wire index and length.
+//   INPUT_LEN - input length
+//   GATE_NUM - number of gates
+//   GATES - sequence of gates:
+//     [FUNC,ARG0,ARG1] - FUNC - 2-bit function field, ARGx - argument (wire index)
+//   OUTPUTS - sequence of outputs [input_len + 3]:
+//     [OUT,N] - OUT - wire index, N - bit - specify negation.
+// MEM_ADDRESS_POS - arbitrary number
+// TEMP_BUFFER_POS - arbitrary number
+// MEM_ADDRESS - arbitrary number (data)
+// TEMP_BUFFER - arbitrary number (data)
+// MEMORY - raw data
+// Arbitrary precision integer number format:
+// [BITS0,MARK0,BITS1,MARK1,.....,BITSzero]
+// BITSx - 8-bit data of number, MARKx - if 1 then next zero BITS ends number.
+// BITSzero - zero bits
+
 pub use gatesim;
 use gatesim::Circuit;
 
