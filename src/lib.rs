@@ -305,6 +305,9 @@ where
                 out.push(0)
             }
             // increase start
+            if start.is_empty() {
+                start.push(0);
+            }
             let (new_start, o) = start[0].overflowing_add(32);
             start[0] = new_start;
             if o {
@@ -346,6 +349,9 @@ where
                 self.memory.insert(chunk_addr, bigchunk);
             }
             // increase start
+            if start.is_empty() {
+                start.push(0);
+            }
             let (new_start, o) = start[0].overflowing_add(32);
             start[0] = new_start;
             if o {
