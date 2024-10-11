@@ -73,12 +73,13 @@
 pub use gatesim;
 use gatesim::Circuit;
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::ser::SerializeMap;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt::Debug;
+use std::marker::PhantomData;
 use std::str::FromStr;
 
 pub const MEM_CHUNK_WORD_LEN: u32 = 16;
@@ -113,28 +114,29 @@ where
     pub mem_address: Vec<u32>,
     pub temp_buffer: Vec<u32>,
     #[serde(serialize_with = "memory_map_serialize")]
-    memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
+    #[serde(deserialize_with = "memory_map_deserialize")]
+    memory: BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>,
     pub stop: bool,
     #[serde(skip)]
     pub cycle_no: u128,
 }
 
 fn memory_map_serialize<S>(
-    t: &HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
+    t: &BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>,
     ser: S,
 ) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
     let memmap =
-        HashMap::<String, HashMap<String, MemChunk>>::from_iter(t.into_iter().map(|(k, v)| {
+        BTreeMap::<String, BTreeMap<String, MemChunk>>::from_iter(t.into_iter().map(|(k, v)| {
             let ksv = k
                 .into_iter()
                 .map(|x| format!("{:08x}", x))
                 .collect::<Vec<_>>();
             let ks = ksv.join(",");
-            let map = HashMap::<String, MemChunk>::from_iter(v.into_iter().map(|(k, v)| {
-                let ks = format!("{:08x}{:08x}", k[0], k[1]);
+            let map = BTreeMap::<String, MemChunk>::from_iter(v.into_iter().map(|(k, v)| {
+                let ks = format!("{:08x},{:08x}", k[0], k[1]);
                 (ks, v.clone())
             }));
             (ks, map)
@@ -144,6 +146,81 @@ where
         map.serialize_entry(&k, &v)?;
     }
     map.end()
+}
+
+struct MapVisitor<K, V> {
+    marker: PhantomData<fn() -> BTreeMap<K, V>>,
+}
+
+impl<K, V> MapVisitor<K, V> {
+    fn new() -> Self {
+        Self {
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<'de, K, V> Visitor<'de> for MapVisitor<K, V>
+where
+    K: Deserialize<'de> + Eq + Ord,
+    V: Deserialize<'de>,
+{
+    type Value = BTreeMap<K, V>;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a map")
+    }
+
+    fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
+    where
+        M: MapAccess<'de>,
+    {
+        let mut map = BTreeMap::new();
+
+        while let Some((k, v)) = access.next_entry()? {
+            map.insert(k, v);
+        }
+
+        Ok(map)
+    }
+}
+
+use serde::de::Error;
+
+fn memory_map_deserialize<'de, D>(
+    de: D,
+) -> Result<BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let smap = de.deserialize_map(MapVisitor::<String, BTreeMap<String, MemChunk>>::new())?;
+    Ok(smap
+        .into_iter()
+        .map(|(k, v)| {
+            let k = k
+                .split(',')
+                .map(|x| u32::from_str_radix(x, 16))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| D::Error::custom("bad key"))?;
+            let vmap = v
+                .into_iter()
+                .map(|(k, v)| {
+                    let k: [u32; 2] = k
+                        .split(',')
+                        .map(|x| u32::from_str_radix(x, 16))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|_| D::Error::custom("bad key in inner"))?
+                        .try_into()
+                        .map_err(|_| D::Error::custom("key in inner is have bad length"))?;
+                    if (k[0] & MEM_CHUNK_MASK) != 0 {
+                        return Err(D::Error::custom("unaligned key"));
+                    }
+                    Ok((k, v))
+                })
+                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            Ok((k, vmap))
+        })
+        .collect::<Result<BTreeMap<_, _>, _>>()?)
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -229,7 +306,7 @@ where
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: HashMap::new(),
+            memory: BTreeMap::new(),
             stop: false,
             cycle_no: 0,
         })
@@ -294,7 +371,7 @@ where
                 false
             }
         } else {
-            let mut bigchunk = HashMap::new();
+            let mut bigchunk = BTreeMap::new();
             let mut chunk = MemChunk::default();
             let wp = (bitpos >> 5) as usize;
             let bp = bitpos & 31;
@@ -388,7 +465,7 @@ where
                     bigchunk.insert(small_addr, chunk);
                 }
             } else {
-                let mut bigchunk = HashMap::new();
+                let mut bigchunk = BTreeMap::new();
                 let mut chunk = MemChunk::default();
                 let wp = (bitpos >> 5) as usize;
                 chunk[wp] = *v;
@@ -705,7 +782,7 @@ mod tests {
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: HashMap::new(),
+            memory: BTreeMap::new(),
             stop: false,
             cycle_no: 0,
         };
@@ -883,7 +960,7 @@ mod tests {
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: HashMap::new(),
+            memory: BTreeMap::new(),
             stop: false,
             cycle_no: 0,
         };
@@ -1009,8 +1086,76 @@ temp_buffer = [
 ]
 stop = false
 
+[memory."00000000,00000030"]
+"00000000,00000000" = [
+    56,
+    63,
+    70,
+    77,
+    84,
+    91,
+    98,
+    105,
+    112,
+    119,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+]
+
 [memory."ffffffff,0000002f"]
-fffffe00ffffffff = [
+"fffffe00,ffffffff" = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+]
+"##
+            .to_string()
+        );
+    }
+
+    #[test]
+    fn test_min_infmachine_from_toml() {
+        let machine = MinInfMachine::<u32>::from_toml(
+            r##"circuit = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
+state = []
+func_return = false
+mem_address_pos = 77
+temp_buffer_pos = 0
+mem_address = [
+    1,
+    4,
+    5,
+]
+temp_buffer = [
+    77,
+    555,
+    13341,
+]
+stop = false
+
+[memory."ffffffff,0000002f"]
+"fffffe00,ffffffff" = [
     0,
     0,
     0,
@@ -1030,7 +1175,7 @@ fffffe00ffffffff = [
 ]
 
 [memory."00000000,00000030"]
-0000000000000000 = [
+"00000000,00000000" = [
     56,
     63,
     70,
@@ -1047,9 +1192,20 @@ fffffe00ffffffff = [
     0,
     0,
     0,
-]
-"##
-            .to_string()
+]"##,
+        )
+        .unwrap();
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut exp_machine = MinInfMachine::new(circuit).unwrap();
+        exp_machine.write_memory(
+            vec![0xffffff00, u32::MAX, u32::MAX, 47],
+            &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
         );
+        exp_machine.mem_address = vec![1, 4, 5];
+        exp_machine.temp_buffer = vec![77, 555, 13341];
+        exp_machine.mem_address_pos = 34;
+        exp_machine.mem_address_pos = 77;
+        assert_eq!(exp_machine, machine);
     }
 }
