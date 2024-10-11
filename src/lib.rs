@@ -73,8 +73,13 @@
 pub use gatesim;
 use gatesim::Circuit;
 
+use serde::de::DeserializeOwned;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
+
 use std::collections::HashMap;
 use std::fmt::Debug;
+use std::str::FromStr;
 
 pub const MEM_CHUNK_WORD_LEN: u32 = 16;
 pub const MEM_CHUNK_LEN: u32 = MEM_CHUNK_WORD_LEN * 32;
@@ -89,8 +94,17 @@ pub enum MinInfMachineError {
     InvalidCIrcuitOutputLength,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MinInfMachine<T: Clone + Copy> {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinInfMachine<T>
+where
+    T: Clone + Copy + FromStr + Debug + Default + PartialOrd + Ord + std::ops::Add<Output = T>,
+    T: From<u8>,
+    usize: TryFrom<T>,
+    <usize as TryFrom<T>>::Error: Debug,
+    T: TryFrom<usize>,
+    <T as TryFrom<usize>>::Error: Debug,
+    <T as FromStr>::Err: Debug,
+{
     circuit: Circuit<T>,
     state: Vec<bool>,
     pub func_return: bool,
@@ -98,9 +112,38 @@ pub struct MinInfMachine<T: Clone + Copy> {
     pub temp_buffer_pos: u64,
     pub mem_address: Vec<u32>,
     pub temp_buffer: Vec<u32>,
+    #[serde(serialize_with = "memory_map_serialize")]
     memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
     pub stop: bool,
+    #[serde(skip)]
     pub cycle_no: u128,
+}
+
+fn memory_map_serialize<S>(
+    t: &HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
+    ser: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    let memmap =
+        HashMap::<String, HashMap<String, MemChunk>>::from_iter(t.into_iter().map(|(k, v)| {
+            let ksv = k
+                .into_iter()
+                .map(|x| format!("{:08x}", x))
+                .collect::<Vec<_>>();
+            let ks = ksv.join(",");
+            let map = HashMap::<String, MemChunk>::from_iter(v.into_iter().map(|(k, v)| {
+                let ks = format!("{:08x}{:08x}", k[0], k[1]);
+                (ks, v.clone())
+            }));
+            (ks, map)
+        }));
+    let mut map = ser.serialize_map(Some(memmap.len()))?;
+    for (k, v) in memmap {
+        map.serialize_entry(&k, &v)?;
+    }
+    map.end()
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -160,9 +203,13 @@ fn get_mem_address_keys(mem_address: &[u32]) -> (&[u32], [u32; 2], u32) {
 
 impl<T> MinInfMachine<T>
 where
-    T: Clone + Copy,
+    T: Clone + Copy + FromStr + Debug + Default + PartialOrd + Ord + std::ops::Add<Output = T>,
+    T: From<u8>,
     usize: TryFrom<T>,
     <usize as TryFrom<T>>::Error: Debug,
+    T: TryFrom<usize>,
+    <T as TryFrom<usize>>::Error: Debug,
+    <T as FromStr>::Err: Debug,
 {
     pub fn new(circuit: Circuit<T>) -> Result<Self, MinInfMachineError> {
         let input_len = usize::try_from(circuit.input_len()).unwrap();
@@ -365,14 +412,7 @@ where
             }
         }
     }
-}
 
-impl<T> MinInfMachine<T>
-where
-    T: Clone + Copy + PartialEq + Eq + PartialOrd + Ord,
-    usize: TryFrom<T>,
-    <usize as TryFrom<T>>::Error: Debug,
-{
     pub fn execute_cycle(&mut self) {
         assert_eq!(
             usize::try_from(self.circuit.input_len()).unwrap(),
@@ -451,6 +491,25 @@ where
             self.execute_cycle();
         }
         return self.cycle_no;
+    }
+}
+
+impl<T> MinInfMachine<T>
+where
+    T: Clone + Copy + FromStr + Debug + Default + PartialOrd + Ord + std::ops::Add<Output = T>,
+    T: From<u8> + Serialize + DeserializeOwned,
+    usize: TryFrom<T>,
+    <usize as TryFrom<T>>::Error: Debug,
+    T: TryFrom<usize>,
+    <T as TryFrom<usize>>::Error: Debug,
+    <T as FromStr>::Err: Debug,
+{
+    pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
+        toml::to_string_pretty(self)
+    }
+
+    pub fn from_toml(s: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(s)
     }
 }
 
@@ -911,6 +970,86 @@ mod tests {
                     )]
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn test_min_infmachine_to_toml() {
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new(circuit).unwrap();
+        machine.write_memory(
+            vec![0xffffff00, u32::MAX, u32::MAX, 47],
+            &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
+        );
+        machine.mem_address = vec![1, 4, 5];
+        machine.temp_buffer = vec![77, 555, 13341];
+        machine.mem_address_pos = 34;
+        machine.mem_address_pos = 77;
+        assert_eq!(
+            machine.to_toml().unwrap(),
+            r##"circuit = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
+state = []
+func_return = false
+mem_address_pos = 77
+temp_buffer_pos = 0
+mem_address = [
+    1,
+    4,
+    5,
+]
+temp_buffer = [
+    77,
+    555,
+    13341,
+]
+stop = false
+
+[memory."ffffffff,0000002f"]
+fffffe00ffffffff = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+]
+
+[memory."00000000,00000030"]
+0000000000000000 = [
+    56,
+    63,
+    70,
+    77,
+    84,
+    91,
+    98,
+    105,
+    112,
+    119,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+]
+"##
+            .to_string()
         );
     }
 }
