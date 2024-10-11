@@ -77,7 +77,7 @@ use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::str::FromStr;
@@ -115,14 +115,14 @@ where
     pub temp_buffer: Vec<u32>,
     #[serde(serialize_with = "memory_map_serialize")]
     #[serde(deserialize_with = "memory_map_deserialize")]
-    memory: BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>,
+    memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
     pub stop: bool,
     #[serde(skip)]
     pub cycle_no: u128,
 }
 
 fn memory_map_serialize<S>(
-    t: &BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>,
+    t: &HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
     ser: S,
 ) -> Result<S::Ok, S::Error>
 where
@@ -189,7 +189,7 @@ use serde::de::Error;
 
 fn memory_map_deserialize<'de, D>(
     de: D,
-) -> Result<BTreeMap<Vec<u32>, BTreeMap<[u32; 2], MemChunk>>, D::Error>
+) -> Result<HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -217,10 +217,10 @@ where
                     }
                     Ok((k, v))
                 })
-                .collect::<Result<BTreeMap<_, _>, _>>()?;
+                .collect::<Result<HashMap<_, _>, _>>()?;
             Ok((k, vmap))
         })
-        .collect::<Result<BTreeMap<_, _>, _>>()?)
+        .collect::<Result<HashMap<_, _>, _>>()?)
 }
 
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
@@ -306,7 +306,7 @@ where
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: BTreeMap::new(),
+            memory: HashMap::new(),
             stop: false,
             cycle_no: 0,
         })
@@ -371,7 +371,7 @@ where
                 false
             }
         } else {
-            let mut bigchunk = BTreeMap::new();
+            let mut bigchunk = HashMap::new();
             let mut chunk = MemChunk::default();
             let wp = (bitpos >> 5) as usize;
             let bp = bitpos & 31;
@@ -465,7 +465,7 @@ where
                     bigchunk.insert(small_addr, chunk);
                 }
             } else {
-                let mut bigchunk = BTreeMap::new();
+                let mut bigchunk = HashMap::new();
                 let mut chunk = MemChunk::default();
                 let wp = (bitpos >> 5) as usize;
                 chunk[wp] = *v;
@@ -782,7 +782,7 @@ mod tests {
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: BTreeMap::new(),
+            memory: HashMap::new(),
             stop: false,
             cycle_no: 0,
         };
@@ -960,7 +960,7 @@ mod tests {
             temp_buffer_pos: 0,
             mem_address: vec![],
             temp_buffer: vec![],
-            memory: BTreeMap::new(),
+            memory: HashMap::new(),
             stop: false,
             cycle_no: 0,
         };
