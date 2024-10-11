@@ -197,11 +197,12 @@ where
     Ok(smap
         .into_iter()
         .map(|(k, v)| {
-            let k = k
+            let mut k = k
                 .split(',')
                 .map(|x| u32::from_str_radix(x, 16))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|_| D::Error::custom("bad key"))?;
+            shrink_bitvec(&mut k);
             let vmap = v
                 .into_iter()
                 .map(|(k, v)| {
