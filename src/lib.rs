@@ -27,9 +27,13 @@
 //   Memory operations returns value of read cell.
 //   Movements:
 //   0 - move forward position of memory address.
+//       Returns read memory address cell from previous position.
 //   4 - move backward position of memory address.
+//       Returns 1 if movement done, otherwise returns 0.
 //   8 - move forward position of temp buffer.
+//       Returns read temp buffer cell from previous position.
 //   12 - move backward position of temp buffer.
+//        Returns 1 if movement done, otherwise returns 0.
 //   Movement functions returns 1 if movement done, otherwise returns 0.
 //   Special function:
 //   15 - stop machine.
@@ -513,8 +517,9 @@ where
             | (u8::from(output[state_len + 3]) << 3);
         self.func_return = match func {
             0 => {
+                let out = self.read_mem_address_bit();
                 self.mem_address_pos = self.mem_address_pos.checked_add(1).unwrap();
-                true
+                out
             }
             4 => {
                 if self.mem_address_pos > 0 {
@@ -525,8 +530,9 @@ where
                 }
             }
             8 => {
+                let out = self.read_temp_buffer_bit();
                 self.temp_buffer_pos = self.temp_buffer_pos.checked_add(1).unwrap();
-                true
+                out
             }
             12 => {
                 if self.temp_buffer_pos > 0 {
@@ -788,7 +794,7 @@ mod tests {
             cycle_no: 0,
         };
         machine.execute_cycle();
-        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.func_return, false);
         assert_eq!(machine.mem_address_pos, 1);
         // next test - function 4
         machine.func_return = false; // reset func return
@@ -807,7 +813,7 @@ mod tests {
         machine.circuit =
             Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, true)]).unwrap();
         machine.execute_cycle();
-        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.func_return, false);
         assert_eq!(machine.mem_address_pos, 0);
         assert_eq!(machine.temp_buffer_pos, 1);
         // next test - function 12
