@@ -576,6 +576,17 @@ where
         }
         return self.cycle_no;
     }
+
+    // if predicate returns true then break execution
+    pub fn execute_with_predicate<P>(&mut self, mut p: P) -> u128
+    where
+        P: FnMut(&Self) -> bool,
+    {
+        while !self.stop && !p(self) {
+            self.execute_cycle();
+        }
+        return self.cycle_no;
+    }
 }
 
 impl<T> MinInfMachine<T>
