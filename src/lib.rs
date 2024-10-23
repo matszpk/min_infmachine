@@ -567,25 +567,51 @@ where
             }
             self.execute_cycle();
         }
-        return self.cycle_no;
+        self.cycle_no
     }
 
     pub fn execute(&mut self) -> u128 {
         while !self.stop {
             self.execute_cycle();
         }
-        return self.cycle_no;
+        self.cycle_no
     }
 
     // if predicate returns true then break execution
-    pub fn execute_with_predicate<P>(&mut self, mut p: P) -> u128
+    // returns (number of cycles, true if stopped by predicate)
+    pub fn execute_with_predicate<P>(&mut self, mut p: P) -> (u128, bool)
     where
         P: FnMut(&Self) -> bool,
     {
-        while !self.stop && !p(self) {
+        let mut pret = false;
+        while !self.stop {
+            if p(self) {
+                pret = true;
+                break;
+            }
             self.execute_cycle();
         }
-        return self.cycle_no;
+        (self.cycle_no, pret)
+    }
+
+    // if predicate returns true then break execution
+    // returns (number of cycles, true if stopped by predicate)
+    pub fn execute_cycles_with_predicate<P>(&mut self, cycles: u64, mut p: P) -> (u128, bool)
+    where
+        P: FnMut(&Self) -> bool,
+    {
+        let mut pret = false;
+        for _ in 0..cycles {
+            if self.stop {
+                break;
+            }
+            if p(self) {
+                pret = true;
+                break;
+            }
+            self.execute_cycle();
+        }
+        (self.cycle_no, pret)
     }
 }
 
