@@ -403,6 +403,10 @@ where
         self.memory.clear();
     }
 
+    pub fn init_memory(&mut self) {
+        self.memory.clear();
+    }
+
     pub fn stopped(&self) -> bool {
         self.stop
     }
