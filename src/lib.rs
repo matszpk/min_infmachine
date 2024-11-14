@@ -589,11 +589,11 @@ where
     {
         let mut pret = false;
         while !self.stop {
+            self.execute_cycle();
             if p(self) {
                 pret = true;
                 break;
             }
-            self.execute_cycle();
         }
         (self.cycle_no, pret)
     }
@@ -609,11 +609,11 @@ where
             if self.stop {
                 break;
             }
+            self.execute_cycle();
             if p(self) {
                 pret = true;
                 break;
             }
-            self.execute_cycle();
         }
         (self.cycle_no, pret)
     }
