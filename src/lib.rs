@@ -99,6 +99,7 @@ pub enum MinInfMachineError {
     InvalidCIrcuitOutputLength,
 }
 
+// TODO: add ability to define table of transition function (transition circuit).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MinInfMachine<T>
 where
