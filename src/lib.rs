@@ -77,6 +77,8 @@
 pub use gatesim;
 use gatesim::Circuit;
 
+use either::Either;
+
 use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -85,6 +87,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::str::FromStr;
+
+const fn calc_log_bits(n: usize) -> usize {
+    let nbits = usize::BITS - n.leading_zeros();
+    if (1 << (nbits - 1)) == n {
+        (nbits - 1) as usize
+    } else {
+        nbits as usize
+    }
+}
 
 pub const MEM_CHUNK_WORD_LEN: u32 = 16;
 pub const MEM_CHUNK_LEN: u32 = MEM_CHUNK_WORD_LEN * 32;
@@ -111,7 +122,7 @@ where
     <T as TryFrom<usize>>::Error: Debug,
     <T as FromStr>::Err: Debug,
 {
-    circuit: Circuit<T>,
+    trans_func: Either<Circuit<T>, Vec<u64>>,
     state: Vec<bool>,
     pub func_return: bool,
     pub mem_address_pos: u64,
@@ -305,7 +316,24 @@ where
         }
         let state_len = input_len - 1;
         Ok(Self {
-            circuit,
+            trans_func: Either::Left(circuit),
+            state: vec![false; state_len],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+            cycle_no: 0,
+        })
+    }
+
+    pub fn new_with_table(table: Vec<u64>) -> Result<Self, MinInfMachineError> {
+        let input_len = calc_log_bits(table.len());
+        let state_len = input_len - 1;
+        Ok(Self {
+            trans_func: Either::Right(table),
             state: vec![false; state_len],
             func_return: false,
             mem_address_pos: 0,
@@ -501,10 +529,17 @@ where
     }
 
     pub fn execute_cycle(&mut self) {
-        assert_eq!(
-            usize::try_from(self.circuit.input_len()).unwrap(),
-            self.state.len() + 1
-        );
+        match &self.trans_func {
+            Either::Left(circuit) => {
+                assert_eq!(
+                    usize::try_from(circuit.input_len()).unwrap(),
+                    self.state.len() + 1
+                );
+            }
+            Either::Right(table) => {
+                assert_eq!(calc_log_bits(table.len()), self.state.len() + 1);
+            }
+        }
         if self.stop {
             return;
         }
@@ -513,7 +548,19 @@ where
             input.push(self.func_return);
             input
         };
-        let output = self.circuit.eval(input);
+        let output = match &self.trans_func {
+            Either::Left(circuit) => circuit.eval(input),
+            Either::Right(table) => {
+                let idx = input
+                    .into_iter()
+                    .enumerate()
+                    .fold(0usize, |a, (i, b)| a | (usize::from(b) << i));
+                let out = table[idx];
+                (0..self.state.len() + 4)
+                    .map(|i| ((out >> i) & 1) != 0)
+                    .collect::<Vec<_>>()
+            }
+        };
         let state_len = self.state.len();
         self.state.copy_from_slice(&output[0..state_len]);
         let func = u8::from(output[state_len])
@@ -823,8 +870,10 @@ mod tests {
     #[test]
     fn test_min_infmachine_execute_cycle() {
         let mut machine = MinInfMachine {
-            circuit: Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, false)])
-                .unwrap(),
+            trans_func: Either::Left(
+                Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, false)])
+                    .unwrap(),
+            ),
             state: vec![],
             func_return: false,
             mem_address_pos: 0,
@@ -840,8 +889,9 @@ mod tests {
         assert_eq!(machine.mem_address_pos, 1);
         // next test - function 4
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, false)]).unwrap(),
+        );
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
         assert_eq!(machine.mem_address_pos, 0);
@@ -852,16 +902,18 @@ mod tests {
         assert_eq!(machine.mem_address_pos, 0);
         // next test - function 8
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, true)]).unwrap(),
+        );
         machine.execute_cycle();
         assert_eq!(machine.func_return, false);
         assert_eq!(machine.mem_address_pos, 0);
         assert_eq!(machine.temp_buffer_pos, 1);
         // next test - function 12
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, true), (0, true)]).unwrap(),
+        );
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
         assert_eq!(machine.mem_address_pos, 0);
@@ -876,8 +928,9 @@ mod tests {
         // mem_address operations
         // read mem_address
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, false)]).unwrap(),
+        );
         machine.mem_address_pos = 5;
         machine.mem_address = vec![32];
         machine.execute_cycle();
@@ -888,16 +941,18 @@ mod tests {
         assert_eq!(machine.func_return, false);
         // read write 0 mem_address
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, false)]).unwrap(),
+        );
         machine.mem_address_pos = 5;
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
         assert_eq!(machine.mem_address, vec![0]);
         // read write 1 mem_address
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, false)]).unwrap(),
+        );
         machine.mem_address_pos = 6;
         machine.execute_cycle();
         assert_eq!(machine.func_return, false);
@@ -906,8 +961,9 @@ mod tests {
         // temp buffer operations
         // read temp_buffer
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, true)]).unwrap(),
+        );
         machine.temp_buffer_pos = 5;
         machine.temp_buffer = vec![32];
         machine.execute_cycle();
@@ -918,16 +974,18 @@ mod tests {
         assert_eq!(machine.func_return, false);
         // read write 0 temp_buffer
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap(),
+        );
         machine.temp_buffer_pos = 5;
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
         assert_eq!(machine.temp_buffer, vec![0]);
         // read write 1 temp_buffer
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, true)]).unwrap(),
+        );
         machine.temp_buffer_pos = 6;
         machine.execute_cycle();
         assert_eq!(machine.func_return, false);
@@ -936,8 +994,9 @@ mod tests {
         // mem operations
         // read memory
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, false), (0, false)]).unwrap(),
+        );
         machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
         machine.read_write_mem_bit(true);
         machine.execute_cycle();
@@ -949,16 +1008,18 @@ mod tests {
         assert_eq!(machine.func_return, false);
         // read write memory
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, false)]).unwrap(),
+        );
         machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
         machine.execute_cycle();
         assert_eq!(machine.func_return, true);
         assert_eq!(machine.read_mem_bit(), false);
         // read write memory
         machine.func_return = false; // reset func return
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, false)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, false), (0, false)]).unwrap(),
+        );
         machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
         machine.execute_cycle();
         assert_eq!(machine.func_return, false);
@@ -966,22 +1027,175 @@ mod tests {
         // stop
         machine.func_return = false; // reset func return
         machine.stop = false;
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, false), (0, true), (0, true)]).unwrap(),
+        );
         machine.execute_cycle();
         assert_eq!(machine.stop, true);
         // stop
         machine.func_return = false; // reset func return
         machine.stop = false;
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, true), (0, true)]).unwrap(),
+        );
         machine.execute_cycle();
         assert_eq!(machine.stop, true);
         // stop
         machine.func_return = false; // reset func return
         machine.stop = false;
-        machine.circuit =
-            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, true)]).unwrap();
+        machine.trans_func = Either::Left(
+            Circuit::<u32>::new(1, [], [(0, true), (0, true), (0, true), (0, true)]).unwrap(),
+        );
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
+    }
+
+    #[test]
+    fn test_min_infmachine_execute_cycle_with_table() {
+        let mut machine = MinInfMachine::<usize> {
+            trans_func: Either::Right(vec![0, 0]),
+            state: vec![],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+            cycle_no: 0,
+        };
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 1);
+        // next test - function 4
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![4, 4]);
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 0);
+        // next test - function 4
+        machine.func_return = false; // reset func return
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 0);
+        // next test - function 8
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![8, 8]);
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 1);
+        // next test - function 12
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![12, 12]);
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 0);
+        // next test - function 12
+        machine.func_return = false; // reset func return
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address_pos, 0);
+        assert_eq!(machine.temp_buffer_pos, 0);
+
+        // mem_address operations
+        // read mem_address
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![5, 5]);
+        machine.mem_address_pos = 5;
+        machine.mem_address = vec![32];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        machine.func_return = false; // reset func return
+        machine.mem_address_pos = 4;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write 0 mem_address
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![6, 6]);
+        machine.mem_address_pos = 5;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.mem_address, vec![0]);
+        // read write 1 mem_address
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![7, 7]);
+        machine.mem_address_pos = 6;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.mem_address, vec![64]);
+
+        // temp buffer operations
+        // read temp_buffer
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![9, 9]);
+        machine.temp_buffer_pos = 5;
+        machine.temp_buffer = vec![32];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        machine.func_return = false; // reset func return
+        machine.temp_buffer_pos = 4;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write 0 temp_buffer
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![10, 10]);
+        machine.temp_buffer_pos = 5;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.temp_buffer, vec![0]);
+        // read write 1 temp_buffer
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![11, 11]);
+        machine.temp_buffer_pos = 6;
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.temp_buffer, vec![64]);
+
+        // mem operations
+        // read memory
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![1, 1]);
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.read_write_mem_bit(true);
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        // read memory
+        machine.func_return = false; // reset func return
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 177];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        // read write memory
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![2, 2]);
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, true);
+        assert_eq!(machine.read_mem_bit(), false);
+        // read write memory
+        machine.func_return = false; // reset func return
+        machine.trans_func = Either::Right(vec![3, 3]);
+        machine.mem_address = vec![3 * MEM_CHUNK_LEN + 178];
+        machine.execute_cycle();
+        assert_eq!(machine.func_return, false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.trans_func = Either::Right(vec![13, 13]);
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.trans_func = Either::Right(vec![14, 14]);
+        machine.execute_cycle();
+        assert_eq!(machine.stop, true);
+        // stop
+        machine.func_return = false; // reset func return
+        machine.stop = false;
+        machine.trans_func = Either::Right(vec![15, 15]);
         machine.execute_cycle();
         assert_eq!(machine.stop, true);
     }
@@ -989,20 +1203,22 @@ mod tests {
     #[test]
     fn test_min_infmachine_execute_cycle_2() {
         let mut machine = MinInfMachine {
-            circuit: Circuit::<u32>::new(
-                4,
-                [],
-                [
-                    (0, true),
-                    (1, true),
-                    (2, false),
-                    (3, true),
-                    (0, true),
-                    (1, true),
-                    (2, true),
-                ],
-            )
-            .unwrap(),
+            trans_func: Either::Left(
+                Circuit::<u32>::new(
+                    4,
+                    [],
+                    [
+                        (0, true),
+                        (1, true),
+                        (2, false),
+                        (3, true),
+                        (0, true),
+                        (1, true),
+                        (2, true),
+                    ],
+                )
+                .unwrap(),
+            ),
             state: vec![false, true, true],
             func_return: false,
             mem_address_pos: 0,
@@ -1114,12 +1330,7 @@ mod tests {
         machine.mem_address_pos = 77;
         assert_eq!(
             machine.to_toml().unwrap(),
-            r##"circuit = """
-    {
-        0:0:1n:2:3n
-    }(1)
-"""
-state = []
+            r##"state = []
 func_return = false
 mem_address_pos = 77
 temp_buffer_pos = 0
@@ -1134,6 +1345,13 @@ temp_buffer = [
     13341,
 ]
 stop = false
+
+[trans_func]
+Left = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
 
 [memory."00000000,00000030"]
 "00000000,00000000" = [
@@ -1182,12 +1400,7 @@ stop = false
     #[test]
     fn test_min_infmachine_from_toml() {
         let machine = MinInfMachine::<u32>::from_toml(
-            r##"circuit = """
-    {
-        0:0:1n:2:3n
-    }(1)
-"""
-state = []
+            r##"state = []
 func_return = false
 mem_address_pos = 77
 temp_buffer_pos = 0
@@ -1202,6 +1415,13 @@ temp_buffer = [
     13341,
 ]
 stop = false
+
+[trans_func]
+Left = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
 
 [memory."ffffffff,0000002f"]
 "fffffe00,ffffffff" = [
