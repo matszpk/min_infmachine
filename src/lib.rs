@@ -539,6 +539,19 @@ where
         }
     }
 
+    pub fn memory_chunks(&self) -> impl Iterator<Item = (Vec<u32>, &MemChunk)> {
+        self.memory
+            .iter()
+            .map(move |(bk, big_chunk)| {
+                big_chunk.iter().map(move |(k, chunk)| {
+                    let mut addr = vec![k[0], k[1]];
+                    addr.extend(bk);
+                    (addr, chunk)
+                })
+            })
+            .flatten()
+    }
+
     pub fn execute_cycle(&mut self) {
         match &self.trans_func {
             Either::Left(circuit) => {
@@ -875,6 +888,41 @@ mod tests {
                     )]
                 )
             ]
+        );
+        // test memory_chunks
+        let mut mem_chunks = machine
+            .memory_chunks()
+            .map(|(k, ch)| (k.clone(), *ch))
+            .collect::<Vec<_>>();
+        mem_chunks.sort_by_key(|(k, _)| k.clone());
+        assert_eq!(
+            vec![
+                (
+                    vec![0, 0],
+                    [1u32, 0, 0, 0, 1 << 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                ),
+                (
+                    vec![512, 0],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 1 << 19, 0, 0, 0, 0, 0, 0, 0]
+                ),
+                (
+                    vec![5120, 0],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 23, 0, 0, 0, 0, 0, 0]
+                ),
+                (
+                    vec![88 * MEM_CHUNK_LEN, 61567, 881],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 23, 0, 0, 0, 0, 0, 0]
+                ),
+                (
+                    vec![91 * MEM_CHUNK_LEN, 161007, 881],
+                    [0, 1 << 18, 0, 0, 0, 0, 0, 1 << 8, 0, 0, 0, 0, 0, 0, 0, 0]
+                ),
+                (
+                    vec![565 * MEM_CHUNK_LEN, 61567, 881, 0, 997],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1024, 0]
+                ),
+            ],
+            mem_chunks
         );
     }
 
