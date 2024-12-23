@@ -439,6 +439,10 @@ where
         self.stop
     }
 
+    pub fn trans_func(&self) -> Either<&Circuit<T>, &Vec<u64>> {
+        self.trans_func.as_ref()
+    }
+
     pub fn trans_circuit(&self) -> Option<&Circuit<T>> {
         self.trans_func.as_ref().left()
     }
