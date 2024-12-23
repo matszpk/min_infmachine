@@ -212,11 +212,14 @@ where
     Ok(smap
         .into_iter()
         .map(|(k, v)| {
-            let mut k = k
-                .split(',')
-                .map(|x| u32::from_str_radix(x, 16))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| D::Error::custom("bad key"))?;
+            let mut k = if !k.is_empty() {
+                k.split(',')
+                    .map(|x| u32::from_str_radix(x, 16))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| D::Error::custom("bad key"))?
+            } else {
+                vec![]
+            };
             shrink_bitvec(&mut k);
             let vmap = v
                 .into_iter()
@@ -1530,6 +1533,139 @@ Left = """
             vec![0xffffff00, u32::MAX, u32::MAX, 47],
             &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
         );
+        exp_machine.mem_address = vec![1, 4, 5];
+        exp_machine.temp_buffer = vec![77, 555, 13341];
+        exp_machine.mem_address_pos = 34;
+        exp_machine.mem_address_pos = 77;
+        assert_eq!(exp_machine, machine);
+        // next machine
+        let machine = MinInfMachine::<u32>::from_toml(
+            r##"state = []
+func_return = false
+mem_address_pos = 77
+temp_buffer_pos = 0
+mem_address = [
+    1,
+    4,
+    5,
+]
+temp_buffer = [
+    77,
+    555,
+    13341,
+]
+stop = false
+
+[trans_func]
+Left = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
+
+[memory."0000ffff"]
+"fffffe00,ffffffff" = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+]
+
+[memory."00010000"]
+"00000000,00000000" = [
+    56,
+    63,
+    70,
+    77,
+    84,
+    91,
+    98,
+    105,
+    112,
+    119,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+]"##,
+        )
+        .unwrap();
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut exp_machine = MinInfMachine::new(circuit).unwrap();
+        exp_machine.write_memory(
+            vec![0xffffff00, u32::MAX, 0xffff],
+            &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
+        );
+        exp_machine.mem_address = vec![1, 4, 5];
+        exp_machine.temp_buffer = vec![77, 555, 13341];
+        exp_machine.mem_address_pos = 34;
+        exp_machine.mem_address_pos = 77;
+        assert_eq!(exp_machine, machine);
+        // next machine with empty big_chunk memory
+        let machine = MinInfMachine::<u32>::from_toml(
+            r##"state = []
+func_return = false
+mem_address_pos = 77
+temp_buffer_pos = 0
+mem_address = [
+    1,
+    4,
+    5,
+]
+temp_buffer = [
+    77,
+    555,
+    13341,
+]
+stop = false
+
+[trans_func]
+Left = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
+
+[memory.""]
+"00000200,00000000" = [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    3,
+    4,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+]"##,
+        )
+        .unwrap();
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut exp_machine = MinInfMachine::new(circuit).unwrap();
+        exp_machine.write_memory(vec![0x280], &((1..5).map(|x| x).collect::<Vec<_>>()));
         exp_machine.mem_address = vec![1, 4, 5];
         exp_machine.temp_buffer = vec![77, 555, 13341];
         exp_machine.mem_address_pos = 34;
