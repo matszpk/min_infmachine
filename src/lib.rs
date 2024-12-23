@@ -439,6 +439,14 @@ where
         self.stop
     }
 
+    pub fn trans_circuit(&self) -> Option<&Circuit<T>> {
+        self.trans_func.as_ref().left()
+    }
+
+    pub fn trans_table(&self) -> Option<&Vec<u64>> {
+        self.trans_func.as_ref().right()
+    }
+
     pub fn state(&self) -> &[bool] {
         &self.state
     }
