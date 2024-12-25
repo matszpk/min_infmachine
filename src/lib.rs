@@ -77,7 +77,10 @@
 pub use gatesim;
 use gatesim::Circuit;
 
-pub use either::Either;
+pub use either;
+use either::Either;
+
+pub use toml;
 
 use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::ser::SerializeMap;
