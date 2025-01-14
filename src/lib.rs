@@ -74,6 +74,7 @@
 // Loading arbitrary to temp buffer: use movable counter algorithm to speedup loading
 // increasing counter (it can be neighbours and no many movements needed).
 
+use gate_calc_log_bits::*;
 pub use gatesim;
 use gatesim::Circuit;
 
@@ -90,15 +91,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::str::FromStr;
-
-const fn calc_log_bits(n: usize) -> usize {
-    let nbits = usize::BITS - n.leading_zeros();
-    if (1 << (nbits - 1)) == n {
-        (nbits - 1) as usize
-    } else {
-        nbits as usize
-    }
-}
 
 pub const MEM_CHUNK_WORD_LEN: u32 = 16;
 pub const MEM_CHUNK_LEN: u32 = MEM_CHUNK_WORD_LEN * 32;
