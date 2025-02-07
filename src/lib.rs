@@ -458,8 +458,8 @@ where
     }
 
     pub fn read_memory(&self, mut start: Vec<u32>, mut end: Vec<u32>) -> Vec<u32> {
-        assert_eq!(start[0] & 31, 0);
-        assert_eq!(end[0] & 31, 0);
+        assert_eq!(start.get(0).copied().unwrap_or_default() & 31, 0);
+        assert_eq!(end.get(0).copied().unwrap_or_default() & 31, 0);
         shrink_bitvec(&mut start);
         shrink_bitvec(&mut end);
         let mut out = vec![];
@@ -495,7 +495,7 @@ where
     }
 
     pub fn write_memory(&mut self, mut start: Vec<u32>, input: &[u32]) {
-        assert_eq!(start[0] & 31, 0);
+        assert_eq!(start.get(0).copied().unwrap_or_default() & 31, 0);
         shrink_bitvec(&mut start);
         for v in input {
             // read
