@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-gatesim = { path = "../gatesim", version = "0.1.0" }
-gate_calc_log_bits = { path="../gate_calc_log_bits", version="0.1.0" }
+gatesim = "0.1.0"
+gate_calc_log_bits = "0.1.0"
 thiserror = "1.0"
 either = { version = "1.13", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
