@@ -456,12 +456,13 @@ where
         );
         assert_eq!(new_state.len() + 4, circuit.outputs().len());
         self.trans_func = Either::Left(circuit.clone());
-        self.set_state(new_state);
+        self.state.copy_from_slice(&new_state);
     }
 
     pub fn set_trans_table(&mut self, table: &[u64], new_state: &[bool]) {
+        assert_eq!(table.len(), (1 << (new_state.len() + 1)));
         self.trans_func = Either::Right(table.to_vec());
-        self.set_state(new_state);
+        self.state.copy_from_slice(&new_state);
     }
 
     pub fn state(&self) -> &[bool] {
