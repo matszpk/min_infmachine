@@ -451,16 +451,15 @@ where
 
     pub fn set_trans_circuit_and_state(&mut self, circuit: &Circuit<T>, new_state: &[bool]) {
         assert_eq!(
-            self.state.len() + 1,
+            new_state.len() + 1,
             usize::try_from(circuit.input_len()).unwrap()
         );
-        assert_eq!(self.state.len() + 4, circuit.outputs().len());
+        assert_eq!(new_state.len() + 4, circuit.outputs().len());
         self.trans_func = Either::Left(circuit.clone());
         self.set_state(new_state);
     }
 
     pub fn set_trans_table(&mut self, table: &[u64], new_state: &[bool]) {
-        assert_eq!(table.len(), 1 << (self.state.len() + 1));
         self.trans_func = Either::Right(table.to_vec());
         self.set_state(new_state);
     }
