@@ -393,6 +393,55 @@ where
         })
     }
 
+    pub fn new_with_rev_mem_address(
+        circuit: Circuit<T>,
+        rev_mem_address: bool,
+    ) -> Result<Self, MinInfMachineError> {
+        let input_len = usize::try_from(circuit.input_len()).unwrap();
+        let output_len = circuit.outputs().len();
+        if input_len < 1 {
+            return Err(MinInfMachineError::InvalidCIrcuitInputLength);
+        }
+        if input_len + 3 != output_len {
+            return Err(MinInfMachineError::InvalidCIrcuitOutputLength);
+        }
+        let state_len = input_len - 1;
+        Ok(Self {
+            rev_mem_address,
+            trans_func: Either::Left(circuit),
+            state: vec![false; state_len],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+            cycle_no: 0,
+        })
+    }
+
+    pub fn new_with_table_with_rev_mem_address(
+        table: Vec<u64>,
+        rev_mem_address: bool,
+    ) -> Result<Self, MinInfMachineError> {
+        let input_len = calc_log_bits(table.len());
+        let state_len = input_len - 1;
+        Ok(Self {
+            rev_mem_address,
+            trans_func: Either::Right(table),
+            state: vec![false; state_len],
+            func_return: false,
+            mem_address_pos: 0,
+            temp_buffer_pos: 0,
+            mem_address: vec![],
+            temp_buffer: vec![],
+            memory: HashMap::new(),
+            stop: false,
+            cycle_no: 0,
+        })
+    }
+
     pub fn read_mem_address_bit(&self) -> bool {
         read_bitvec_bit(&self.mem_address, self.mem_address_pos)
     }
@@ -414,14 +463,21 @@ where
     }
 
     #[inline]
-    fn get_mem_address_keys(&self) -> (&[u32], [u32; 2], u32) {
-        get_mem_address_keys(&self.mem_address)
+    fn get_mem_address_keys_mem_op(&self) -> (Vec<u32>, [u32; 2], u32) {
+        if self.rev_mem_address {
+            let new_ma = reverse_mem_address(&self.mem_address);
+            let (chunk_addr, small_addr, bitpos) = get_mem_address_keys(&new_ma);
+            (chunk_addr.to_vec(), small_addr, bitpos)
+        } else {
+            let (chunk_addr, small_addr, bitpos) = get_mem_address_keys(&self.mem_address);
+            (chunk_addr.to_vec(), small_addr, bitpos)
+        }
     }
 
     pub fn read_mem_bit(&mut self) -> bool {
         self.shrink_memory_address();
-        let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys();
-        if let Some(bigchunk) = self.memory.get(chunk_addr) {
+        let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys_mem_op();
+        if let Some(bigchunk) = self.memory.get(&chunk_addr) {
             if let Some(chunk) = bigchunk.get(&small_addr) {
                 ((chunk[(bitpos >> 5) as usize] >> (bitpos & 31)) & 1) != 0
             } else {
@@ -434,7 +490,7 @@ where
 
     pub fn read_write_mem_bit(&mut self, value: bool) -> bool {
         self.shrink_memory_address();
-        let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys();
+        let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys_mem_op();
         let chunk_addr = chunk_addr.to_vec();
         if let Some(bigchunk) = self.memory.get_mut(&chunk_addr) {
             if let Some(chunk) = bigchunk.get_mut(&small_addr) {
