@@ -1182,6 +1182,7 @@ mod tests {
         assert_eq!(machine.read_mem_bit(), false);
         assert_eq!(machine.read_write_mem_bit(true), false);
         assert_eq!(machine.read_mem_bit(), true);
+        let old_machine = machine.clone();
         let machine = machine.toggle_rev_mem_address();
         let mut mem_map = machine
             .memory
@@ -1228,6 +1229,7 @@ mod tests {
                 )]
             ),]
         );
+        assert_eq!(machine, old_machine);
     }
 
     #[test]
