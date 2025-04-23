@@ -610,6 +610,10 @@ where
         self.state.copy_from_slice(new_state);
     }
 
+    pub fn rev_mem_address(&self) -> bool {
+        self.rev_mem_address
+    }
+
     pub fn read_memory(&self, mut start: Vec<u32>, mut end: Vec<u32>) -> Vec<u32> {
         assert_eq!(start.get(0).copied().unwrap_or_default() & 31, 0);
         assert_eq!(end.get(0).copied().unwrap_or_default() & 31, 0);
