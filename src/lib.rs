@@ -116,6 +116,8 @@ where
     <T as TryFrom<usize>>::Error: Debug,
     <T as FromStr>::Err: Debug,
 {
+    #[serde(default)]
+    rev_mem_address: bool,
     trans_func: Either<Circuit<T>, Vec<u64>>,
     state: Vec<bool>,
     pub func_return: bool,
@@ -359,6 +361,7 @@ where
         }
         let state_len = input_len - 1;
         Ok(Self {
+            rev_mem_address: false,
             trans_func: Either::Left(circuit),
             state: vec![false; state_len],
             func_return: false,
@@ -376,6 +379,7 @@ where
         let input_len = calc_log_bits(table.len());
         let state_len = input_len - 1;
         Ok(Self {
+            rev_mem_address: false,
             trans_func: Either::Right(table),
             state: vec![false; state_len],
             func_return: false,
@@ -989,6 +993,7 @@ mod tests {
     #[test]
     fn test_min_infmachine_execute_cycle() {
         let mut machine = MinInfMachine {
+            rev_mem_address: false,
             trans_func: Either::Left(
                 Circuit::<u32>::new(1, [], [(0, false), (0, false), (0, false), (0, false)])
                     .unwrap(),
@@ -1172,6 +1177,7 @@ mod tests {
     #[test]
     fn test_min_infmachine_execute_cycle_with_table() {
         let mut machine = MinInfMachine::<usize> {
+            rev_mem_address: false,
             trans_func: Either::Right(vec![0, 0]),
             state: vec![],
             func_return: false,
@@ -1322,6 +1328,7 @@ mod tests {
     #[test]
     fn test_min_infmachine_execute_cycle_2() {
         let mut machine = MinInfMachine {
+            rev_mem_address: false,
             trans_func: Either::Left(
                 Circuit::<u32>::new(
                     4,
@@ -1449,7 +1456,8 @@ mod tests {
         machine.mem_address_pos = 77;
         assert_eq!(
             machine.to_toml().unwrap(),
-            r##"state = []
+            r##"rev_mem_address = false
+state = []
 func_return = false
 mem_address_pos = 77
 temp_buffer_pos = 0
