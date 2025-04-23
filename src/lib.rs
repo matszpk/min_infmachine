@@ -442,35 +442,35 @@ where
         })
     }
 
-    pub fn toggle_rev_mem_address(self) -> Self {
+    pub fn toggle_rev_mem_address(&mut self) {
         let old_mem_address = self.mem_address.clone();
-        let mut new_machine = Self {
-            rev_mem_address: true,
-            trans_func: self.trans_func.clone(),
-            state: self.state.clone(),
-            func_return: self.func_return,
-            mem_address_pos: self.mem_address_pos,
-            temp_buffer_pos: self.temp_buffer_pos,
-            mem_address: vec![],
-            temp_buffer: self.temp_buffer.clone(),
-            memory: HashMap::new(),
-            stop: self.stop,
-            cycle_no: self.cycle_no,
-        };
-        for (addr, chunk) in self.memory_chunks() {
+        let old_mem =
+            HashMap::<Vec<u32>, HashMap<[u32; 2], MemChunk>>::from_iter(self.memory.drain());
+        let old_rev_mem_address = self.rev_mem_address;
+        self.rev_mem_address = true;
+        for (addr, chunk) in old_mem
+            .iter()
+            .map(move |(bk, big_chunk)| {
+                big_chunk.iter().map(move |(k, chunk)| {
+                    let mut addr = vec![k[0], k[1]];
+                    addr.extend(bk);
+                    (addr, chunk)
+                })
+            })
+            .flatten()
+        {
             let mut mem_addr = addr.clone();
             for i in 0..MEM_CHUNK_LEN {
                 mem_addr[0] = (mem_addr[0] & !MEM_CHUNK_MASK) | i;
-                new_machine.mem_address = mem_addr.clone();
+                self.mem_address = mem_addr.clone();
                 let isz = i as usize;
                 if ((chunk[isz >> 5] >> (isz & 31)) & 1) != 0 {
-                    new_machine.read_write_mem_bit(true);
+                    self.read_write_mem_bit(true);
                 }
             }
         }
-        new_machine.mem_address = old_mem_address;
-        new_machine.rev_mem_address = !self.rev_mem_address;
-        new_machine
+        self.mem_address = old_mem_address;
+        self.rev_mem_address = !old_rev_mem_address;
     }
 
     pub fn read_mem_address_bit(&self) -> bool {
@@ -1183,7 +1183,7 @@ mod tests {
         assert_eq!(machine.read_write_mem_bit(true), false);
         assert_eq!(machine.read_mem_bit(), true);
         let old_machine = machine.clone();
-        let machine = machine.toggle_rev_mem_address();
+        machine.toggle_rev_mem_address();
         let mut mem_map = machine
             .memory
             .clone()
@@ -1206,7 +1206,7 @@ mod tests {
                 )]
             ),]
         );
-        let machine = machine.toggle_rev_mem_address();
+        machine.toggle_rev_mem_address();
         let mut mem_map = machine
             .memory
             .clone()
