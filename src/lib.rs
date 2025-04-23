@@ -1047,6 +1047,93 @@ mod tests {
     }
 
     #[test]
+    fn test_min_infmachine_mem_ops_rev_mem_address() {
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new_with_rev_mem_address(circuit, true).unwrap();
+        machine.mem_address = vec![0, 0];
+        assert_eq!(machine.read_write_mem_bit(false), false);
+        assert_eq!(machine.mem_address, vec![]); // test shrinking
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        assert_eq!(machine.read_write_mem_bit(false), true);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        // new address
+        machine.mem_address = vec![155];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![MEM_CHUNK_LEN + 275];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![10 * MEM_CHUNK_LEN + 311];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![88 * MEM_CHUNK_LEN + 311, 61567, 881];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![91 * MEM_CHUNK_LEN + 232, 161007, 881, 0];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        machine.mem_address = vec![91 * MEM_CHUNK_LEN + 50, 161007, 881, 0];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // new address
+        machine.mem_address = vec![565 * MEM_CHUNK_LEN + 458, 61567, 881, 0, 997];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        // only first tests
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new_with_rev_mem_address(circuit, true).unwrap();
+        machine.mem_address = vec![0, 0];
+        assert_eq!(machine.read_write_mem_bit(false), false);
+        assert_eq!(machine.mem_address, vec![]); // test shrinking
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        assert_eq!(machine.read_write_mem_bit(false), true);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        // new address
+        machine.mem_address = vec![155];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        let mut mem_map = machine
+            .memory
+            .clone()
+            .into_iter()
+            .map(|(k, m)| {
+                let mut map = m.into_iter().collect::<Vec<_>>();
+                map.sort();
+                (k.clone(), map)
+            })
+            .collect::<Vec<_>>();
+        mem_map.sort();
+        assert_eq!(
+            mem_map,
+            vec![(
+                Vec::<u32>::new(),
+                vec![(
+                    [0, 0],
+                    [1u32, 0, 0, 0, 0, 0, 0, 1 << 12, 0, 0, 0, 0, 0, 0, 0, 0]
+                )]
+            ),]
+        );
+    }
+
+    #[test]
     fn test_min_infmachine_execute_cycle() {
         let mut machine = MinInfMachine {
             rev_mem_address: false,
@@ -1513,6 +1600,75 @@ mod tests {
         assert_eq!(
             machine.to_toml().unwrap(),
             r##"rev_mem_address = false
+state = []
+func_return = false
+mem_address_pos = 77
+temp_buffer_pos = 0
+mem_address = [
+    1,
+    4,
+    5,
+]
+temp_buffer = [
+    77,
+    555,
+    13341,
+]
+stop = false
+
+[trans_func]
+Left = """
+    {
+        0:0:1n:2:3n
+    }(1)
+"""
+
+[memory."00000000,00000030"]
+"00000000,00000000" = [
+    56,
+    63,
+    70,
+    77,
+    84,
+    91,
+    98,
+    105,
+    112,
+    119,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+]
+
+[memory."ffffffff,0000002f"]
+"fffffe00,ffffffff" = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+]
+"##
+            .to_string()
+        );
+        machine.rev_mem_address = true;
+        assert_eq!(
+            machine.to_toml().unwrap(),
+            r##"rev_mem_address = true
 state = []
 func_return = false
 mem_address_pos = 77
