@@ -442,6 +442,37 @@ where
         })
     }
 
+    pub fn toggle_rev_mem_address(self) -> Self {
+        let old_mem_address = self.mem_address.clone();
+        let mut new_machine = Self {
+            rev_mem_address: true,
+            trans_func: self.trans_func.clone(),
+            state: self.state.clone(),
+            func_return: self.func_return,
+            mem_address_pos: self.mem_address_pos,
+            temp_buffer_pos: self.temp_buffer_pos,
+            mem_address: vec![],
+            temp_buffer: self.temp_buffer.clone(),
+            memory: HashMap::new(),
+            stop: self.stop,
+            cycle_no: self.cycle_no,
+        };
+        for (addr, chunk) in self.memory_chunks() {
+            let mut mem_addr = addr.clone();
+            for i in 0..MEM_CHUNK_LEN {
+                mem_addr[0] = (mem_addr[0] & !MEM_CHUNK_MASK) | i;
+                new_machine.mem_address = mem_addr.clone();
+                let isz = i as usize;
+                if ((chunk[isz >> 5] >> (isz & 31)) & 1) != 0 {
+                    new_machine.read_write_mem_bit(true);
+                }
+            }
+        }
+        new_machine.mem_address = old_mem_address;
+        new_machine.rev_mem_address = !self.rev_mem_address;
+        new_machine
+    }
+
     pub fn read_mem_address_bit(&self) -> bool {
         read_bitvec_bit(&self.mem_address, self.mem_address_pos)
     }
@@ -1128,6 +1159,72 @@ mod tests {
                 vec![(
                     [0, 0],
                     [1u32, 0, 0, 0, 0, 0, 0, 1 << 12, 0, 0, 0, 0, 0, 0, 0, 0]
+                )]
+            ),]
+        );
+    }
+
+    #[test]
+    fn test_min_infmachine_toggle_rev_mem_address() {
+        let circuit =
+            Circuit::<u32>::new(1, [], [(0, false), (0, true), (0, false), (0, true)]).unwrap();
+        let mut machine = MinInfMachine::new_with_rev_mem_address(circuit, false).unwrap();
+        machine.mem_address = vec![0, 0];
+        assert_eq!(machine.read_write_mem_bit(false), false);
+        assert_eq!(machine.mem_address, vec![]); // test shrinking
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        assert_eq!(machine.read_write_mem_bit(false), true);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        // new address
+        machine.mem_address = vec![155];
+        assert_eq!(machine.read_mem_bit(), false);
+        assert_eq!(machine.read_write_mem_bit(true), false);
+        assert_eq!(machine.read_mem_bit(), true);
+        let machine = machine.toggle_rev_mem_address();
+        let mut mem_map = machine
+            .memory
+            .clone()
+            .into_iter()
+            .map(|(k, m)| {
+                let mut map = m.into_iter().collect::<Vec<_>>();
+                map.sort();
+                (k.clone(), map)
+            })
+            .collect::<Vec<_>>();
+        mem_map.sort();
+        assert_eq!(machine.rev_mem_address, true);
+        assert_eq!(
+            mem_map,
+            vec![(
+                Vec::<u32>::new(),
+                vec![(
+                    [0, 0],
+                    [1u32, 0, 0, 0, 0, 0, 0, 1 << 12, 0, 0, 0, 0, 0, 0, 0, 0]
+                )]
+            ),]
+        );
+        let machine = machine.toggle_rev_mem_address();
+        let mut mem_map = machine
+            .memory
+            .clone()
+            .into_iter()
+            .map(|(k, m)| {
+                let mut map = m.into_iter().collect::<Vec<_>>();
+                map.sort();
+                (k.clone(), map)
+            })
+            .collect::<Vec<_>>();
+        mem_map.sort();
+        assert_eq!(machine.rev_mem_address, false);
+        assert_eq!(
+            mem_map,
+            vec![(
+                Vec::<u32>::new(),
+                vec![(
+                    [0, 0],
+                    [1u32, 0, 0, 0, 1 << 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
                 )]
             ),]
         );
