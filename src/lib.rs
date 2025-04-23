@@ -237,7 +237,7 @@ where
         .collect::<Result<HashMap<_, _>, _>>()?)
 }
 
-// special reverse of mem_address: [reverse(mem_address),1]
+// special reverse of mem_address: [reverse(mem_address[0..mem_address_len-1]),1]
 fn reverse_mem_address(data: &Vec<u32>) -> Vec<u32> {
     if !data.is_empty() {
         let data_len = data.len();
@@ -250,6 +250,13 @@ fn reverse_mem_address(data: &Vec<u32>) -> Vec<u32> {
         }
         if let Some(data_len) = real_len {
             let unused_bits = data[data_len - 1].leading_zeros();
+            let (unused_bits, data_len) = if unused_bits < 31 {
+                (unused_bits + 1, data_len)
+            } else if data_len > 1 {
+                (0, data_len - 1)
+            } else {
+                return vec![1];
+            };
             let mut new_data = vec![0; data_len];
             if unused_bits == 0 {
                 for (i, v) in data[0..data_len].into_iter().rev().enumerate() {
@@ -269,10 +276,10 @@ fn reverse_mem_address(data: &Vec<u32>) -> Vec<u32> {
             }
         } else {
             // if still empty mem_address
-            vec![1]
+            vec![]
         }
     } else {
-        vec![1]
+        vec![]
     }
 }
 
@@ -1725,30 +1732,38 @@ Left = """
 
     #[test]
     fn test_reverse_mem_address() {
-        assert_eq!(reverse_mem_address(&vec![]), vec![1]);
-        assert_eq!(reverse_mem_address(&vec![0]), vec![1]);
-        assert_eq!(reverse_mem_address(&vec![0, 0]), vec![1]);
-        assert_eq!(reverse_mem_address(&vec![0, 0, 0]), vec![1]);
-        assert_eq!(reverse_mem_address(&vec![1]), vec![0b11]);
-        assert_eq!(reverse_mem_address(&vec![1, 0]), vec![0b11]);
-        assert_eq!(reverse_mem_address(&vec![1, 0, 0, 0]), vec![0b11]);
-        assert_eq!(reverse_mem_address(&vec![0b10]), vec![0b101]);
-        assert_eq!(reverse_mem_address(&vec![0b11]), vec![0b111]);
-        assert_eq!(reverse_mem_address(&vec![0b110]), vec![0b1011]);
-        assert_eq!(reverse_mem_address(&vec![0b110, 0, 0, 0]), vec![0b1011]);
-        assert_eq!(reverse_mem_address(&vec![0b100000000]), vec![0b1000000001]);
-        assert_eq!(reverse_mem_address(&vec![0b101110010]), vec![0b1010011101]);
+        assert_eq!(reverse_mem_address(&vec![]), vec![]);
+        assert_eq!(reverse_mem_address(&vec![0]), vec![]);
+        assert_eq!(reverse_mem_address(&vec![0, 0]), vec![]);
+        assert_eq!(reverse_mem_address(&vec![0, 0, 0]), vec![]);
+        assert_eq!(reverse_mem_address(&vec![1]), vec![0b1]);
+        assert_eq!(reverse_mem_address(&vec![1, 0]), vec![0b1]);
+        assert_eq!(reverse_mem_address(&vec![1, 0, 0, 0]), vec![0b1]);
+        assert_eq!(reverse_mem_address(&vec![0b10]), vec![0b10]);
+        assert_eq!(reverse_mem_address(&vec![0b11]), vec![0b11]);
+        assert_eq!(reverse_mem_address(&vec![0b110]), vec![0b101]);
+        assert_eq!(reverse_mem_address(&vec![0b110, 0, 0, 0]), vec![0b101]);
+        assert_eq!(reverse_mem_address(&vec![0b100000000]), vec![0b100000000]);
+        assert_eq!(reverse_mem_address(&vec![0b101110010]), vec![0b101001110]);
         assert_eq!(
             reverse_mem_address(&vec![0b11101010110011011000000110110110]),
-            vec![0b01101101100000011011001101010111, 1]
+            vec![0b10110110110000001101100110101011]
         );
         assert_eq!(
             reverse_mem_address(&vec![0b11101010110011011000000110110110, 0, 0, 0]),
+            vec![0b10110110110000001101100110101011]
+        );
+        assert_eq!(
+            reverse_mem_address(&vec![0b11101010110011011000000110110110, 1]),
+            vec![0b01101101100000011011001101010111, 1]
+        );
+        assert_eq!(
+            reverse_mem_address(&vec![0b11101010110011011000000110110110, 1, 0, 0]),
             vec![0b01101101100000011011001101010111, 1]
         );
         assert_eq!(
             reverse_mem_address(&vec![0b11101010010101011000100100011101, 0b1111000110100]),
-            vec![0b110101010010101110010110001111, 0b11011100010010]
+            vec![0b011010101001010111001011000111, 0b1101110001001]
         );
         assert_eq!(
             reverse_mem_address(&vec![
@@ -1757,7 +1772,7 @@ Left = """
                 0,
                 0
             ]),
-            vec![0b110101010010101110010110001111, 0b11011100010010]
+            vec![0b011010101001010111001011000111, 0b1101110001001]
         );
         assert_eq!(
             reverse_mem_address(&vec![
@@ -1765,9 +1780,8 @@ Left = """
                 0b11011111001111111000111001001110
             ]),
             vec![
-                0b01110010011100011111110011111011,
-                0b10001010101010101001111110011101,
-                1
+                0b10111001001110001111111001111101,
+                0b11000101010101010100111111001110
             ]
         );
         assert_eq!(
@@ -1779,45 +1793,47 @@ Left = """
                 0
             ]),
             vec![
-                0b01110010011100011111110011111011,
+                0b10111001001110001111111001111101,
+                0b11000101010101010100111111001110
+            ]
+        );
+        assert_eq!(
+            reverse_mem_address(&vec![
+                0b10111001111110010101010101010001,
+                0b11011111001111111000111001001110,
+                1
+            ]),
+            vec![
+                0b1110010011100011111110011111011,
                 0b10001010101010101001111110011101,
                 1
             ]
         );
         assert_eq!(
-            reverse_mem_address(&vec![443824882, 3861247287, 2828347921, 150]),
-            vec![1420367209, 2946787208, 1546541292, 335]
-        );
-        assert_eq!(
-            reverse_mem_address(&vec![443824882, 3861247287, 2828347921, 150, 0]),
-            vec![1420367209, 2946787208, 1546541292, 335]
-        );
-        assert_eq!(
-            reverse_mem_address(&vec![443824882, 3861247287, 2828347921, 150, 0, 0, 0, 0]),
-            vec![1420367209, 2946787208, 1546541292, 335]
-        );
-        assert_eq!(
-            reverse_mem_address(&vec![885129846, 3926051002, 749115976, 2267953987]),
-            vec![3269227745, 307848500, 1561542743, 1849705260, 1]
-        );
-        assert_eq!(
-            reverse_mem_address(&vec![885129846, 3926051002, 749115976, 2267953987, 0, 0]),
-            vec![3269227745, 307848500, 1561542743, 1849705260, 1]
-        );
-        assert_eq!(
             reverse_mem_address(&vec![
-                264819984, 4026693839, 700667023, 2847713496, 3219509645, 1640850112, 357135768
-            ]),
-            vec![3275084373, 2691225200, 3056694527, 2204280754, 4263860338, 509855745, 555049598]
-        );
-        assert_eq!(
-            reverse_mem_address(&vec![
-                832020039, 2536479714, 21414313, 2134866108, 2123751160, 4005795693, 3782780105
+                0b10111001111110010101010101010001,
+                0b11011111001111111000111001001110,
+                1,
+                0,
+                0
             ]),
             vec![
-                2468683399, 3068773239, 528198014, 1025441022, 2508415616, 1205466345, 3799640460,
+                0b1110010011100011111110011111011,
+                0b10001010101010101001111110011101,
                 1
             ]
+        );
+        assert_eq!(
+            reverse_mem_address(&vec![
+                2058949108, 576902155, 3410411037, 2283857559, 4155015787, 3515014647, 1
+            ]),
+            vec![4022026635, 3594589679, 3915842577, 3095225043, 3492496964, 797482334, 1]
+        );
+        assert_eq!(
+            reverse_mem_address(&vec![
+                1301309802, 3428811320, 2582796762, 1571748516, 4050960980, 30526102
+            ]),
+            vec![2406044555, 3123331886, 2569363317, 861641295, 2988196346, 22451721]
         );
     }
 }
