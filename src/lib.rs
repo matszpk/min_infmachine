@@ -1,45 +1,62 @@
-// MIN INF MACHINE:
-// MINIMALISTIC MACHINE WITH RADICALLY REDUCED MEMORY INTERFACE.
-//
-// Model:
-// Main memory contains 1-bit cells and addressed flat model.
-// Memory is infinite.
-// Memory address is infinite.
-// Temp buffer is temporary buffer that simplify operations on memory address avoiding
-// conflicts while replaced memory address by other. Temp buffer is infinite.
-// Machine interface:
-// Input: [STATE, FUNC_RETURN]
-// Output: [STATE, FUNC]
-//
-// STATE - internal state
-// FUNC_RETURN - 1-bit returned value by function. Initial value is zero.
-// FUNC - 4-bit. Function. Defined functions:
-//   Memory operations:
-//   1 - memory read. Read memory cell from current memory address.
-//   2 and 3 - memory read from memory and memory write to memory cell.
-//       If opcode is 2 then write 0 to memory cell, otherwise write 1.
-//   5 - memory address read. Read memory address cell from current memory address position.
-//   6 and 7 - memory address read and memory address write from/to
-//       current memory address position. If opcode is 6 then write 0, otherwise write 1.
-//   9 - temp buffer read. Read temp buffer cell from current temp buffer position.
-//   10 and 11 - temp buffer read and temp buffer write from/to
-//       current temp buffer position. If opcode is 10 then write 0, otherwise write 1.
-//   Memory operations returns value of read cell.
-//   Movements:
-//   0 - move forward position of memory address.
-//       Returns read memory address cell from previous position.
-//   4 - move backward position of memory address.
-//       Returns 1 if movement done, otherwise returns 0.
-//   8 - move forward position of temp buffer.
-//       Returns read temp buffer cell from previous position.
-//   12 - move backward position of temp buffer.
-//        Returns 1 if movement done, otherwise returns 0.
-//   Movement functions returns 1 if movement done, otherwise returns 0.
-//   Special function:
-//   15 - stop machine.
-//   Addtional:
-//   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
+//! MIN INF MACHINE:
+//! MINIMALISTIC MACHINE WITH RADICALLY REDUCED MEMORY INTERFACE.
+//!
+//! Model:
+//!
+//! Terms:
+//! * memory - main memory of machine
+//! * mem_address - memory address that used to address memory. It infinite sequential memory.
+//! * temp_buffer - extra infinite sequential memory.
+//! * machine function - in other words machine command. It make in current step.
+//! * func_return - func_ret - function (command) return that returned by previous step.
+//!
+//! rev_mem_address - reverse memory addressing: it doesn't change behaviour of machine.
+//! It changes organization of main memory in real computer memory
+//! (it reverses memory address bits).
+//!
+//! Main memory contains 1-bit cells and addressed flat model.
+//! Memory is infinite.
+//! Memory address is infinite.
+//! Temp buffer is temporary buffer that simplify operations on memory address avoiding
+//! conflicts while replaced memory address by other. Temp buffer is infinite.
+//! Machine interface:
+//! * Input: [STATE, FUNC_RETURN]
+//! * Output: [STATE, FUNC]
+//!
+//! * STATE - internal state
+//! * FUNC_RETURN - 1-bit returned value by function. Initial value is zero.
+//! * FUNC - 4-bit. Function. Defined functions:
+//!
+//! 1. Memory operations:
+//!   * 1 - memory read. Read memory cell from current memory address.
+//!   * 2 and 3 - memory read from memory and memory write to memory cell.
+//!       If opcode is 2 then write 0 to memory cell, otherwise write 1.
+//!   * 5 - memory address read. Read memory address cell from current memory address position.
+//!   * 6 and 7 - memory address read and memory address write from/to
+//!       current memory address position. If opcode is 6 then write 0, otherwise write 1.
+//!   * 9 - temp buffer read. Read temp buffer cell from current temp buffer position.
+//!   * 10 and 11 - temp buffer read and temp buffer write from/to
+//!       current temp buffer position. If opcode is 10 then write 0, otherwise write 1.
+//!
+//!   Memory operations returns value of read cell.
+//!
+//!   Movements:
+//!   0 - move forward position of memory address.
+//!       Returns read memory address cell from previous position.
+//!   4 - move backward position of memory address.
+//!       Returns 1 if movement done, otherwise returns 0.
+//!   8 - move forward position of temp buffer.
+//!       Returns read temp buffer cell from previous position.
+//!   12 - move backward position of temp buffer.
+//!        Returns 1 if movement done, otherwise returns 0.
+//!   Movement functions returns 1 if movement done, otherwise returns 0.
+//!   Special function:
+//!   15 - stop machine.
+//!
+//!   Addtional:
+//!   14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
 
+// Proposal of binary file:
 // Binary file of machine. Format:
 // CIRCUIT,STATE,FUNC_RETURN,MEM_ADDRESS_POS,TEMP_BUFFER_POS,MEM_ADDRESS,TEMP_BUFFER,MEMORY
 // CIRCUIT foramt:
@@ -92,19 +109,27 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::str::FromStr;
 
+/// Length of memory chunk length in 32-bit words
 pub const MEM_CHUNK_WORD_LEN: u32 = 16;
+/// Length of memory chunk length in bits.
 pub const MEM_CHUNK_LEN: u32 = MEM_CHUNK_WORD_LEN * 32;
+/// Memory chunk
 pub type MemChunk = [u32; MEM_CHUNK_WORD_LEN as usize];
+/// Memory chunk mask
 pub const MEM_CHUNK_MASK: u32 = MEM_CHUNK_LEN - 1;
 
+/// Error type.
 #[derive(thiserror::Error, Debug)]
 pub enum MinInfMachineError {
+    /// Innvalid circuit input length. It must be state_len+1.
     #[error("Invalid circuit input length")]
     InvalidCIrcuitInputLength,
+    /// Innvalid circuit output length. It must be state_len+4.
     #[error("Invalid circuit output length")]
     InvalidCIrcuitOutputLength,
 }
 
+/// Main machine structure
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MinInfMachine<T>
 where
@@ -120,15 +145,20 @@ where
     rev_mem_address: bool,
     trans_func: Either<Circuit<T>, Vec<u64>>,
     state: Vec<bool>,
+    /// Function return.
     pub func_return: bool,
+    /// Mem_address position.
     pub mem_address_pos: u64,
+    /// Temp_buffer position.
     pub temp_buffer_pos: u64,
     pub mem_address: Vec<u32>,
     pub temp_buffer: Vec<u32>,
+    /// main memory in hashmap of hashmap of chunks.
     #[serde(serialize_with = "memory_map_serialize")]
     #[serde(deserialize_with = "memory_map_deserialize")]
     memory: HashMap<Vec<u32>, HashMap<[u32; 2], MemChunk>>,
     pub stop: bool,
+    /// Number of cycles executed.
     #[serde(skip)]
     pub cycle_no: u128,
 }
@@ -285,6 +315,7 @@ fn reverse_mem_address(data: &Vec<u32>) -> Vec<u32> {
     }
 }
 
+// read bit from bitvector.
 fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
     let cur_word: usize = (pos >> 5).try_into().unwrap();
     let cur_bit = pos & 31;
@@ -295,6 +326,7 @@ fn read_bitvec_bit(data: &Vec<u32>, pos: u64) -> bool {
     }
 }
 
+// read and write bit from bitvector.
 pub fn read_write_bitvec_bit(data: &mut Vec<u32>, pos: u64, value: bool) -> bool {
     let cur_word: usize = (pos >> 5).try_into().unwrap();
     let cur_bit = pos & 31;
@@ -314,6 +346,7 @@ pub fn read_write_bitvec_bit(data: &mut Vec<u32>, pos: u64, value: bool) -> bool
     out
 }
 
+// shrink bitvector by removing last zeroes.
 fn shrink_bitvec(data: &mut Vec<u32>) {
     if let Some(pos) = data.iter().rev().position(|x| *x != 0) {
         let last_pos = data.len() - 1 - pos;
@@ -350,6 +383,7 @@ where
     <T as TryFrom<usize>>::Error: Debug,
     <T as FromStr>::Err: Debug,
 {
+    /// Creates new machine from transition circuit.
     pub fn new(circuit: Circuit<T>) -> Result<Self, MinInfMachineError> {
         let input_len = usize::try_from(circuit.input_len()).unwrap();
         let output_len = circuit.outputs().len();
@@ -375,6 +409,7 @@ where
         })
     }
 
+    /// Creates new machine from transition table.
     pub fn new_with_table(table: Vec<u64>) -> Result<Self, MinInfMachineError> {
         let input_len = calc_log_bits(table.len());
         let state_len = input_len - 1;
@@ -393,6 +428,7 @@ where
         })
     }
 
+    /// Creates new machine from transition circuit with reversed memory addressing.
     pub fn new_with_rev_mem_address(
         circuit: Circuit<T>,
         rev_mem_address: bool,
@@ -421,6 +457,7 @@ where
         })
     }
 
+    /// Creates new machine from transition table with reversed memory addressing.
     pub fn new_with_table_with_rev_mem_address(
         table: Vec<u64>,
         rev_mem_address: bool,
@@ -442,6 +479,7 @@ where
         })
     }
 
+    /// Toggles reverse of memory addressing.
     pub fn toggle_rev_mem_address(&mut self) {
         let old_mem_address = self.mem_address.clone();
         let old_mem =
@@ -473,6 +511,7 @@ where
         self.rev_mem_address = !old_rev_mem_address;
     }
 
+    /// Reads mem_address bit in current position.
     pub fn read_mem_address_bit(&self) -> bool {
         read_bitvec_bit(&self.mem_address, self.mem_address_pos)
     }
@@ -481,14 +520,17 @@ where
         shrink_bitvec(&mut self.mem_address);
     }
 
+    /// Reads and writes mem_address bit in current position.
     pub fn read_write_mem_address_bit(&mut self, value: bool) -> bool {
         read_write_bitvec_bit(&mut self.mem_address, self.mem_address_pos, value)
     }
 
+    /// Reads temp_buffer bit in current position.
     pub fn read_temp_buffer_bit(&self) -> bool {
         read_bitvec_bit(&self.temp_buffer, self.temp_buffer_pos)
     }
 
+    /// Reads and writes temp_buffer bit in current position.
     pub fn read_write_temp_buffer_bit(&mut self, value: bool) -> bool {
         read_write_bitvec_bit(&mut self.temp_buffer, self.temp_buffer_pos, value)
     }
@@ -505,6 +547,7 @@ where
         }
     }
 
+    /// Reads main memory bit in current mem_address.
     pub fn read_mem_bit(&mut self) -> bool {
         self.shrink_memory_address();
         let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys_mem_op();
@@ -519,6 +562,7 @@ where
         }
     }
 
+    /// Reads and writes main memory bit in current mem_address.
     pub fn read_write_mem_bit(&mut self, value: bool) -> bool {
         self.shrink_memory_address();
         let (chunk_addr, small_addr, bitpos) = self.get_mem_address_keys_mem_op();
@@ -550,6 +594,7 @@ where
         }
     }
 
+    /// Initializes state (internal state) of machine including mem_address and temp_buffer.
     pub fn init_state(&mut self) {
         self.mem_address_pos = 0;
         self.mem_address.clear();
@@ -561,31 +606,38 @@ where
         self.state.fill(false);
     }
 
+    /// Initializes whole machine including memories and state.
     pub fn init(&mut self) {
         self.init_state();
         self.memory.clear();
     }
 
+    /// Initializes main memory.
     pub fn init_memory(&mut self) {
         self.memory.clear();
     }
 
+    /// Returns true if machine stopped.
     pub fn stopped(&self) -> bool {
         self.stop
     }
 
+    /// Returns transition function.
     pub fn trans_func(&self) -> Either<&Circuit<T>, &Vec<u64>> {
         self.trans_func.as_ref()
     }
 
+    /// Returns transition circuit if defined.
     pub fn trans_circuit(&self) -> Option<&Circuit<T>> {
         self.trans_func.as_ref().left()
     }
 
+    /// Returns transition table if defined.
     pub fn trans_table(&self) -> Option<&Vec<u64>> {
         self.trans_func.as_ref().right()
     }
 
+    /// Sets transition circuit and new state.
     pub fn set_trans_circuit_and_state(&mut self, circuit: &Circuit<T>, new_state: &[bool]) {
         assert_eq!(
             new_state.len() + 1,
@@ -596,24 +648,29 @@ where
         self.state = new_state.to_vec();
     }
 
+    /// Sets transition tabloe and new state.
     pub fn set_trans_table(&mut self, table: &[u64], new_state: &[bool]) {
         assert_eq!(table.len(), (1 << (new_state.len() + 1)));
         self.trans_func = Either::Right(table.to_vec());
         self.state = new_state.to_vec();
     }
 
+    /// Returns state.
     pub fn state(&self) -> &[bool] {
         &self.state
     }
+    /// Sets state.
     pub fn set_state(&mut self, new_state: &[bool]) {
         assert_eq!(new_state.len(), self.state.len());
         self.state.copy_from_slice(new_state);
     }
 
+    /// Returns if reversed memory addressing enabled.
     pub fn rev_mem_address(&self) -> bool {
         self.rev_mem_address
     }
 
+    /// Reads main memory. Start and end must be aligned to 32-bit word.
     pub fn read_memory(&self, mut start: Vec<u32>, mut end: Vec<u32>) -> Vec<u32> {
         assert_eq!(start.get(0).copied().unwrap_or_default() & 31, 0);
         assert_eq!(end.get(0).copied().unwrap_or_default() & 31, 0);
@@ -651,6 +708,7 @@ where
         out
     }
 
+    /// Writes main memory. Start must be aligned to 32-bit word.
     pub fn write_memory(&mut self, mut start: Vec<u32>, input: &[u32]) {
         assert_eq!(start.get(0).copied().unwrap_or_default() & 31, 0);
         shrink_bitvec(&mut start);
@@ -694,6 +752,7 @@ where
         }
     }
 
+    /// Returns main memory chunks.
     pub fn memory_chunks(&self) -> impl Iterator<Item = (Vec<u32>, &MemChunk)> {
         self.memory
             .iter()
@@ -707,6 +766,7 @@ where
             .flatten()
     }
 
+    /// Executes machine by single cycle.
     pub fn execute_cycle(&mut self) {
         match &self.trans_func {
             Either::Left(circuit) => {
@@ -791,6 +851,7 @@ where
         self.cycle_no += 1;
     }
 
+    /// Executes machine by given number of cycles.
     pub fn execute_cycles(&mut self, cycles: u64) -> u128 {
         for _ in 0..cycles {
             if self.stop {
@@ -801,6 +862,7 @@ where
         self.cycle_no
     }
 
+    /// Execute machine to stop.
     pub fn execute(&mut self) -> u128 {
         while !self.stop {
             self.execute_cycle();
@@ -810,6 +872,8 @@ where
 
     // if predicate returns true then break execution
     // returns (number of cycles, true if stopped by predicate)
+
+    /// Executes machine until predicate returns true.
     pub fn execute_with_predicate<P>(&mut self, mut p: P) -> (u128, bool)
     where
         P: FnMut(&Self) -> bool,
@@ -827,6 +891,8 @@ where
 
     // if predicate returns true then break execution
     // returns (number of cycles, true if stopped by predicate)
+
+    /// Executes machine until predicate returns true by given number of cycles.
     pub fn execute_cycles_with_predicate<P>(&mut self, cycles: u64, mut p: P) -> (u128, bool)
     where
         P: FnMut(&Self) -> bool,
@@ -856,10 +922,12 @@ where
     <T as TryFrom<usize>>::Error: Debug,
     <T as FromStr>::Err: Debug,
 {
+    /// Converts machine to TOML format.
     pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
         toml::to_string_pretty(self)
     }
 
+    // Converts machine from TOML format in string.
     pub fn from_toml(s: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(s)
     }
