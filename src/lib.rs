@@ -656,25 +656,25 @@ where
     }
 
     /// Sets transition circuit and new state.
-    pub fn set_trans_circuit_and_state_u128(&mut self, circuit: &Circuit<T>, new_state: u128) {
+    pub fn set_trans_circuit_and_state_u64(&mut self, circuit: &Circuit<T>, new_state: u64) {
         let input_len = usize::try_from(circuit.input_len()).unwrap();
         assert!(input_len > 0);
         let state_len = input_len - 1;
         assert_eq!(state_len + 4, circuit.outputs().len());
         self.trans_func = Either::Left(circuit.clone());
         self.state = vec![false; state_len];
-        self.set_state_u128(new_state);
+        self.set_state_u64(new_state);
     }
 
     /// Sets transition tabloe and new state.
-    pub fn set_trans_table_u128(&mut self, table: &[u64], new_state: u128) {
+    pub fn set_trans_table_u64(&mut self, table: &[u64], new_state: u64) {
         let table_len_bits = calc_log_bits(table.len());
         assert_eq!(1usize << table_len_bits, table.len());
         assert!(table_len_bits > 0);
         let state_len = table_len_bits - 1;
         self.trans_func = Either::Right(table.to_vec());
         self.state = vec![false; state_len];
-        self.set_state_u128(new_state);
+        self.set_state_u64(new_state);
     }
 
     /// Returns state.
@@ -688,14 +688,16 @@ where
     }
 
     /// Returns state.
-    pub fn state_u128(&self) -> u128 {
+    pub fn state_u64(&self) -> u64 {
+        assert!(self.state.len() <= 64);
         self.state
             .iter()
             .enumerate()
-            .fold(0u128, |a, (b, x)| a | (u128::from(*x) << b))
+            .fold(0u64, |a, (b, x)| a | (u64::from(*x) << b))
     }
     /// Sets state.
-    pub fn set_state_u128(&mut self, v: u128) {
+    pub fn set_state_u64(&mut self, v: u64) {
+        assert!(self.state.len() <= 64);
         for b in 0..self.state.len() {
             self.state[b] = ((v >> b) & 1) != 0;
         }
@@ -2269,14 +2271,14 @@ Left = """
         let mut machine =
             MinInfMachine::<usize>::new_with_table((0..512).collect::<Vec<_>>()).unwrap();
         machine.set_state(&[false, true, false, true, true, false, false, false]);
-        assert_eq!(26, machine.state_u128());
+        assert_eq!(26, machine.state_u64());
         machine.set_state(&[true, true, false, true, true, false, true, false]);
-        assert_eq!(91, machine.state_u128());
-        machine.set_state_u128(178);
-        assert_eq!(178, machine.state_u128());
-        machine.set_state_u128(35);
-        assert_eq!(35, machine.state_u128());
-        machine.set_trans_table_u128(&(0..1024).collect::<Vec<_>>(), 319);
-        assert_eq!(319, machine.state_u128());
+        assert_eq!(91, machine.state_u64());
+        machine.set_state_u64(178);
+        assert_eq!(178, machine.state_u64());
+        machine.set_state_u64(35);
+        assert_eq!(35, machine.state_u64());
+        machine.set_trans_table_u64(&(0..1024).collect::<Vec<_>>(), 319);
+        assert_eq!(319, machine.state_u64());
     }
 }
