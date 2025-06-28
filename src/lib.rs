@@ -734,12 +734,17 @@ where
             let (new_start, o) = start[0].overflowing_add(32);
             start[0] = new_start;
             if o {
+                let mut add_new = true;
                 for v in start[1..].iter_mut() {
                     let (new_v, o) = v.overflowing_add(1);
                     *v = new_v;
                     if !o {
+                        add_new = false;
                         break;
                     }
+                }
+                if add_new {
+                    start.push(1);
                 }
             }
         }
@@ -779,12 +784,17 @@ where
             let (new_start, o) = start[0].overflowing_add(32);
             start[0] = new_start;
             if o {
+                let mut add_new = true;
                 for v in start[1..].iter_mut() {
                     let (new_v, o) = v.overflowing_add(1);
                     *v = new_v;
                     if !o {
+                        add_new = false;
                         break;
                     }
+                }
+                if add_new {
+                    start.push(1);
                 }
             }
         }
@@ -1727,6 +1737,12 @@ mod tests {
             ),
             vec![0; 18]
         );
+        // carry in address with at end of zeros
+        assert_eq!(machine.read_memory(vec![0xffffffe0], vec![0, 1]), vec![0]);
+        assert_eq!(
+            machine.read_memory(vec![0xffffffe0, u32::MAX], vec![0, 0, 1]),
+            vec![0]
+        );
         machine.write_memory(
             vec![0xffffff00, u32::MAX, u32::MAX, 47],
             &((0..18).map(|x| 7 * x).collect::<Vec<_>>()),
@@ -1761,6 +1777,15 @@ mod tests {
                 .map(|x| if x >= 8 { 9 * x } else { 7 * x })
                 .collect::<Vec<_>>()
         );
+        // carry in address with at end of zeros
+        machine.write_memory(vec![0xffffffe0], &[545]);
+        assert_eq!(machine.read_memory(vec![0xffffffe0], vec![0, 1]), vec![545]);
+        // carry in address
+        machine.write_memory(vec![0xffffffe0, u32::MAX], &[1545]);
+        assert_eq!(
+            machine.read_memory(vec![0xffffffe0, u32::MAX], vec![0, 0, 1]),
+            vec![1545]
+        );
         let mut mem_map = machine
             .memory
             .clone()
@@ -1775,6 +1800,19 @@ mod tests {
         assert_eq!(
             mem_map,
             vec![
+                (
+                    vec![],
+                    vec![
+                        (
+                            [4294966784, 0],
+                            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 545]
+                        ),
+                        (
+                            [4294966784, u32::MAX],
+                            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1545]
+                        )
+                    ]
+                ),
                 (
                     vec![0, 48],
                     vec![(
