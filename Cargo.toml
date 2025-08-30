@@ -1,7 +1,14 @@
 [package]
 name = "min_infmachine"
+authors = ["Mateusz Szpakowski"]
+license = "Apache-2.0"
 version = "0.1.0"
 edition = "2021"
+description = "The Minimalistic Infinite Machine."
+repository = "https://github.com/matszpk/min_infmachine"
+documentation = "https://docs.rs/min_infmachine"
+keywords = ["logic", "circuit", "machine"]
+categories = ["science", "mathematics"]
 
 [dependencies]
 gatesim = "0.1.0"

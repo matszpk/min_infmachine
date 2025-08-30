@@ -92,11 +92,7 @@
 //!   Movement functions returns 1 if movement done, otherwise returns 0.
 //!
 //! Special function:
-//!   * 15 - stop machine.
-//!
-//! Additional:
-//!   * 14 - create fork (higher order logic). It returns 0 for parent machine, 1 for child machine.
-//!   (that function is not implemented).
+//!   * 13, 14, 15 - stop machine.
 
 // Proposal of binary file:
 // Binary file of machine. Format:
