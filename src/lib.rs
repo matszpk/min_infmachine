@@ -22,16 +22,16 @@
 //!
 //! MinInfMachine transition table contains main entries that are pair of two entries.
 //! First entry for func_ret=0 and second for func_ret=1. Entry contains next internal state
-//! and function (command) to execute. In this implementation transition table divided into two
-//! parts: entries for func_ret=0 and entries for func_ret=1. Index is internal state and
-//! number of possible internal states should be power of two.
+//! and function (instruction) to execute. In this implementation transition table divided
+//! into two parts: entries for func_ret=0 and entries for func_ret=1.
+//! Index is internal state and number of possible internal states should be power of two.
 //!
 //! MinInfMachine works in following cycle:
 //! 1. Load next internal state and function from transtion table using internal state and
 //! function return.
 //! 2. Store next internal state to current internal state.
-//! 3. Execute function (command).
-//! 4. Store result from function (command) to function return.
+//! 3. Execute function (instruction).
+//! 4. Store result from function (instruction) to function return.
 //!
 //! ### Details
 //!
@@ -39,8 +39,8 @@
 //! * memory - main memory of machine.
 //! * mem_address - memory address that used to address memory. It infinite sequential memory.
 //! * temp_buffer - extra infinite sequential memory.
-//! * machine function - in other words machine command. It make in current step.
-//! * func_return - func_ret - function (command) return that returned by previous step.
+//! * machine function - in other words it is machine instruction. It make in current step.
+//! * func_return - func_ret - function (instruction) return that returned by previous step.
 //!
 //! rev_mem_address - reverse memory addressing: it doesn't change behaviour of machine.
 //! It changes organization of main memory in real computer memory
@@ -57,11 +57,11 @@
 //!
 //! * STATE - internal state.
 //! * FUNC_RETURN - 1-bit returned value by function (func_ret). Initial value is zero.
-//! * FUNC - 4-bit. Function (command) - it is opcode of function (command).
+//! * FUNC - 4-bit. Function (instruction) - it is opcode of function (instruction).
 //!
-//! ### Implemented functions (commands)
+//! ### Implemented functions (instructions)
 //!
-//! List of implemented functions (commands) in form: opcode - description.
+//! List of implemented functions (instructions) in form: opcode - description.
 //!
 //! Memory operations:
 //!   * 1 - memory read. Reads main memory cell from current memory address.
